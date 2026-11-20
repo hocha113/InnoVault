@@ -268,18 +268,20 @@ namespace InnoVault.GameSystem
         }
 
         /// <summary>
-        /// 在世界本地加载开始时调用：进入等待阶段、归零本地进度、标记加载进行中<br/>
-        /// 本地加载完成标志由后台加载线程在真正开始加载时清除，以与旧实现的时序保持一致<br/>
-        /// 进行中标志必须在此处（主线程钩子内）同步置位，确保后续任何保存请求都能看到它
+        /// 在世界本地加载开始时调用：进入等待阶段、归零本地进度、清除完成标志、标记加载进行中<br/>
+        /// 两个标志都必须在此处（世界加载钩子内）同步改动：完成标志清晚了，主线程会在实体登记完之前就放行TP逻辑；
+        /// 进行中标志置晚了，后续的保存请求会看不到它
         /// </summary>
         internal static void BeginLocalLoad() {
             EnterPhase(LoadingPhase.WaitingWorldData);
             localProgress = 0f;
+            localTPLoaded = false;
             localTPLoadInProgress = true;
         }
 
         /// <summary>
-        /// 在世界本地加载结束时调用（无论成功与否）：置位完成标志、清除进行中标志
+        /// 在世界本地加载结束时调用（无论成功与否）：置位完成标志、清除进行中标志<br/>
+        /// 由主线程上的 <see cref="TileProcessorLoader.LocalLoadPump"/> 在实体登记、存档数据应用都完成后调用
         /// </summary>
         internal static void EndLocalLoad() {
             localTPLoaded = true;

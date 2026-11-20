@@ -605,8 +605,10 @@ namespace InnoVault.RenderHandles
         private static void ReportStageFailure(RenderHandle render, string stage, Exception ex) {
             render.ignoreBug = 60;//暂时屏蔽一段时间，避免帧帧报错
             render.errorCount++;
-            string message = $"Stage [{stage}] failed: {ex.Message}. errorCount={render.errorCount}";
-            VaultMod.LoggerError($"[RenderHandleLoader:{render}{stage}]", message);
+            string name = render.GetType().FullName;
+            string message = $"Stage [{stage}] failed in {name}: {ex.Message}. errorCount={render.errorCount}";
+            //去重用的键不会写进日志，出错的实例名与堆栈要写进正文，否则日志里只剩一句异常消息
+            VaultMod.LoggerError($"[RenderHandleLoader:{name}{stage}]", message + Environment.NewLine + ex);
             VaultUtils.Text(message, Color.Red);
         }
 

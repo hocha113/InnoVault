@@ -313,7 +313,8 @@ namespace InnoVault.TileProcessors
 
         /// <summary>
         /// 在加载世界时被调用一次，用以用来初始化一些信息<br/>
-        /// 在客户端和服务端上都会运行，但客户端上运行此函数时，存档数据并未被加载
+        /// 在客户端和服务端上都会运行，但客户端上运行此函数时，存档数据并未被加载<br/>
+        /// 在主线程上调用，这时世界里的实体都已登记，服务端与单人的存档数据也已应用
         /// </summary>
         public virtual void LoadInWorld() { }
 
@@ -559,6 +560,7 @@ namespace InnoVault.TileProcessors
         /// 加载该实体的本地持久化数据，需与 <see cref="SaveData"/> 搭配使用<br/>
         /// 仅在服务器端世界加载流程中调用，客户端不会触发此方法<br/>
         /// 若希望客户端在进入世界后恢复相关状态，应通过 <see cref="ReceiveData"/> 接收服务器发送的初始化数据<br/>
+        /// 世界载入时在主线程上分帧调用，同一帧里只有一部分实体拿到了存档数据<br/>
         /// 注意：如果 <see cref="SaveData"/> 中未保存任何数据，此方法将不会被调用
         /// </summary>
         public virtual void LoadData(TagCompound tag) {

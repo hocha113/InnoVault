@@ -44,6 +44,10 @@ namespace InnoVault.TileProcessors
             //清空前先等待可能仍在进行的后台保存，避免保存任务遍历列表时发生并发修改
             VaultSave.WaitForPendingSave();
             InitializeWorldTP();
+            //上一个世界没登记完就离开时，它的载入任务要作废，加载进行中标志也还留着；
+            //这个标志会拦下生成结束后的那次自动存档，生成期放置的TP数据就写不进文件。待保存任务已在上面等完，这里放开是安全的
+            AbandonLocalLoad();
+            VaultLoadingProgress.LocalTPLoadInProgress = false;
         }
 
         /// <inheritdoc/>
@@ -59,6 +63,8 @@ namespace InnoVault.TileProcessors
             //复位本地TP加载完成标志，使其严格以世界会话为生命周期
             //保存门控使用的是LocalTPLoadInProgress，此复位不影响退出时已排队的保存任务
             VaultLoadingProgress.LocalTPLoaded = false;
+            //还没登记完的载入任务属于这个世界，不能再写进下一个世界
+            AbandonLocalLoad();
             //清理并行调度的所有缓存状态
             TileProcessorParallel.Clear();
         }
@@ -81,6 +87,9 @@ namespace InnoVault.TileProcessors
             //加载系统的看门狗必须在 CanRunByWorld 门控之前驱动
             //否则客户端在网络加载期间(NetworkTPLoaded 为 false)会被门控挡下，导致超时检测与卡块重传永不触发
             VaultLoadingProgress.Tick();
+
+            //世界载入的登记泵在门控之前驱动：门控要等它登记完实体、结束本地加载才会放行
+            LocalLoadPump();
 
             //TP网络出站/入站的分帧泵同样必须在门控之前驱动：
             //服务端需要持续推送数据块，客户端需要在网络加载期间分帧应用收到的TP数据

@@ -3,9 +3,11 @@ using InnoVault.GameSystem;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Terraria;
 using Terraria.DataStructures;
@@ -27,6 +29,18 @@ namespace InnoVault.TileProcessors
         /// </summary>
         public const int MaxTPInWorldCount = 32767;
         /// <summary>
+        /// 世界载入时主线程每帧最多登记的TP实体数量，存档数据也按这个数量分帧应用
+        /// </summary>
+        public const int MaxLoadPlacementsPerTick = 512;
+        //世界载入时主线程每帧最多检查的候选格子数，多格物块只有左上角那一格会登记成实体
+        private const int MaxLoadCellsPerTick = 8192;
+        //本地加载会话号：开始载入、离开世界、生成世界时递增，过期会话的任务在主线程上直接丢弃
+        private static int localLoadSession;
+        //后台扫描完成后投递给主线程的载入任务
+        private static readonly ConcurrentQueue<LocalLoadJob> localLoadJobs = new();
+        //正在主线程上分帧登记的载入任务，仅主线程访问
+        private static LocalLoadJob activeLocalLoad;
+        /// <summary>
         /// 是否加载好了TP实体到世界中<br/>
         /// 该状态现已由 <see cref="VaultLoadingProgress"/> 统一管理，此处仅作兼容转发
         /// </summary>
@@ -47,8 +61,9 @@ namespace InnoVault.TileProcessors
         /// </summary>
         public static List<TileProcessor> TP_Instances { get; private set; } = [];
         /// <summary>
-        /// 当前世界中的TP实体列表，此列表在世界加载和操作时动态更新<br/>
-        /// 访问该列表时应当谨慎，因为该列表可能在运行时遭到修改，避免使用foreach等方式直接遍历访问<br/>
+        /// 当前世界中的TP实体列表，此列表在世界加载和操作时动态更新，世界运行期间只在主线程上改动<br/>
+        /// 世界刚载入的头几帧，实体还在主线程上分帧登记，这时 <see cref="CanRunByWorld"/> 为假、列表不全<br/>
+        /// 遍历途中可能有实体被放置或移除，避免使用foreach等方式直接遍历访问<br/>
         /// 安全起见，应当使用for配合倒序遍历，或者使用.ToList克隆该集合的快照副本进行访问
         /// </summary>
         public static List<TileProcessor> TP_InWorld { get; private set; } = [];
@@ -367,13 +382,27 @@ namespace InnoVault.TileProcessors
             }
         }
 
+        //世界载入时由后台扫描交给主线程登记的任务
+        private sealed class LocalLoadJob
+        {
+            public int Session;
+            //目标物块所在的格子
+            public List<(ushort X, ushort Y, ushort Type)> Cells = [];
+            //这个世界的TP存档数据，客户端与没有存档的世界为 null
+            public TagCompound SavedData;
+            public IList<TagCompound> DataList;
+            public int CellIndex;
+            public int DataIndex;
+        }
+
         /// <summary>
         /// 加载世界中的所有 <see cref="TileProcessor"/>，初始化和激活它们
         /// </summary>
         /// <remarks>
-        /// 此方法会首先移除不再活跃的模块，然后扫描整个世界的每一个 Tile，
-        /// 识别出多结构物块的左上角 Tile，并将其添加到世界中的模块列表中
-        /// 最后，加载所有处于激活状态的模块
+        /// 此方法会首先移除不再活跃的模块，然后在后台线程上扫描整个世界的每一个 Tile、读出存档数据，
+        /// 再由 <see cref="LocalLoadPump"/> 在主线程上分帧识别多结构物块的左上角 Tile、登记实体并应用存档数据，
+        /// 最后调用所有处于激活状态的模块的 <see cref="TileProcessor.LoadInWorld"/><br/>
+        /// 世界这时已经在主线程上更新和绘制，登记放在主线程上，别处遍历 <see cref="TP_InWorld"/> 或按位置查询实体时才不会撞上并发修改
         /// </remarks>
         public static void LoadWorldTileProcessor() {
             InitializeWorldTP();
@@ -382,9 +411,9 @@ namespace InnoVault.TileProcessors
             VaultSave.EnsureWorldLoadDispatched();
 
             VaultLoadingProgress.BeginLocalLoad();
+            int session = Interlocked.Increment(ref localLoadSession);
 
             Task.Run(async () => {
-                VaultLoadingProgress.LocalTPLoaded = false;
                 try {
                     await VaultUtils.WaitUntilAsync(() => VaultSave.LoadenWorld, 50, 10000);//最多等10秒
                 } catch (TaskCanceledException) {
@@ -396,18 +425,21 @@ namespace InnoVault.TileProcessors
                 VaultLoadingProgress.EnterPhase(LoadingPhase.ScanningWorld);
                 VaultLoadingProgress.ReportLocal(VaultLoadingProgress.LocalWaitingWorldDataEnd);
 
+                LocalLoadJob job = new() { Session = session };
                 try {
-                    LoadWorldTileProcessorInner();
+                    job.Cells = ScanTargetCells();
+                    job.SavedData = ReadSavedDataForLoad();
                 } catch (Exception ex) {
-                    VaultMod.Instance.Logger.Error($"[LoadWorldTileProcessor] An error occurred while executing: {ex.Message}");
-                } finally {
-                    VaultLoadingProgress.EndLocalLoad();
+                    VaultMod.Instance.Logger.Error($"[LoadWorldTileProcessor] An error occurred while scanning the world: {ex}");
                 }
+                //出错也要投递，主线程收到后才会结束这次加载
+                localLoadJobs.Enqueue(job);
             });
         }
 
-        private static void LoadWorldTileProcessorInner() {
-            List<(ushort, ushort, ushort)> collectedDatas = new();
+        //后台线程：只读物块，收集目标物块所在的格子
+        private static List<(ushort X, ushort Y, ushort Type)> ScanTargetCells() {
+            List<(ushort X, ushort Y, ushort Type)> cells = [];
 
             for (ushort x = 0; x < Main.tile.Width; x++) {
                 for (ushort y = 0; y < Main.tile.Height; y++) {
@@ -420,47 +452,109 @@ namespace InnoVault.TileProcessors
                         continue;
                     }
 
-                    collectedDatas.Add((x, y, tile.TileType));
+                    cells.Add((x, y, tile.TileType));
                 }
             }
 
-            VaultLoadingProgress.EnterPhase(LoadingPhase.PlacingProcessors);
-            VaultLoadingProgress.ReportLocal(VaultLoadingProgress.LocalScanningEnd);
+            return cells;
+        }
 
-            int count = collectedDatas.Count;
-            for (int i = 0; i < count; i++) {
-                var data = collectedDatas[i];
-                if (TileProcessorIsTopLeft(data.Item1, data.Item2, out Point16 point)) {
-                    AddInWorld(data.Item3, point, null);
-                    VaultLoadingProgress.ReportPlacement(i, count);
-                }
+        //后台线程：读出这个世界的TP存档数据。世界加载钩子会在客户端和服务端上被调用，而客户端并不需要加载存档数据
+        private static TagCompound ReadSavedDataForLoad() {
+            if (VaultUtils.isClient) {
+                return null;
             }
 
-            //需要再次明确一个论点，世界加载钩子会在客户端和服务端上被调用，而客户端并不需要加载存档数据
-            if (!VaultUtils.isClient) {
-                //在消费点实时读取当前世界的TP数据集，不再依赖预先填充的静态缓存：
-                //前置的 VaultSave.LoadenWorld 握手保证了备份修复已完成，且 TagCache 使得这里通常是缓存命中
-                TagCompound tag = null;
-                if (TryReadSavedTPData(out TagCompound fileTag)) {
-                    //处理数据清洗，将已卸载模组的数据转换为占位符格式
-                    if (fileTag.TryGet(key_TPData_TagList, out List<TagCompound> list)) {
-                        UnknowTP.CheckAndArchive(list);
+            //在消费点实时读取当前世界的TP数据集，不再依赖预先填充的静态缓存：
+            //前置的 VaultSave.LoadenWorld 握手保证了备份修复已完成，且 TagCache 使得这里通常是缓存命中
+            TagCompound tag = null;
+            if (TryReadSavedTPData(out TagCompound fileTag)) {
+                //处理数据清洗，将已卸载模组的数据转换为占位符格式
+                if (fileTag.TryGet(key_TPData_TagList, out List<TagCompound> list)) {
+                    UnknowTP.CheckAndArchive(list);
+                }
+                tag = fileTag;
+            }
+            else if (ActiveWorldTagData?.Count > 0) {
+                //NBT文件不存在，说明是第一次有效加载，回退到旧版.twld的迁移数据
+                tag = ActiveWorldTagData;
+            }
+
+            //旧档迁移数据用完即弃，载入任务里留着引用；文件标签归 TagCache 所有，不能清空其内容
+            ActiveWorldTagData = null;
+            return tag?.Count > 0 ? tag : null;
+        }
+
+        /// <summary>
+        /// 世界载入的主线程泵，由 <see cref="TileProcessorSystem.PostUpdateEverything"/> 在 <see cref="CanRunByWorld"/> 门控之前每帧调用<br/>
+        /// 把后台扫描出的格子分帧登记成实体，再分帧应用存档数据，最后调用 <see cref="TileProcessor.LoadInWorld"/> 并结束本地加载
+        /// </summary>
+        internal static void LocalLoadPump() {
+            int session = Volatile.Read(ref localLoadSession);
+            if (activeLocalLoad != null && activeLocalLoad.Session != session) {
+                activeLocalLoad = null;//这次加载所属的世界已经离开
+            }
+
+            while (activeLocalLoad == null) {
+                if (!localLoadJobs.TryDequeue(out LocalLoadJob job)) {
+                    return;
+                }
+                if (job.Session != session) {
+                    continue;
+                }
+                activeLocalLoad = job;
+                VaultLoadingProgress.EnterPhase(LoadingPhase.PlacingProcessors);
+                VaultLoadingProgress.ReportLocal(VaultLoadingProgress.LocalScanningEnd);
+            }
+
+            bool finished;
+            try {
+                finished = StepLocalLoad(activeLocalLoad);
+            } catch (Exception ex) {
+                VaultMod.Instance.Logger.Error($"[LoadWorldTileProcessor] An error occurred while executing: {ex}");
+                finished = true;
+            }
+
+            if (finished) {
+                activeLocalLoad = null;
+                VaultLoadingProgress.EndLocalLoad();
+            }
+        }
+
+        /// <summary>
+        /// 作废还在后台扫描或主线程登记中的载入任务，离开世界与生成世界时调用
+        /// </summary>
+        internal static void AbandonLocalLoad() => Interlocked.Increment(ref localLoadSession);
+
+        //把载入任务推进一帧，全部完成时返回 true
+        private static bool StepLocalLoad(LocalLoadJob job) {
+            if (job.CellIndex < job.Cells.Count) {
+                int placed = 0;
+                int checkedCells = 0;
+                while (job.CellIndex < job.Cells.Count && placed < MaxLoadPlacementsPerTick && checkedCells < MaxLoadCellsPerTick) {
+                    var (x, y, type) = job.Cells[job.CellIndex++];
+                    checkedCells++;
+                    if (TileProcessorIsTopLeft(x, y, out Point16 point) && AddInWorld(type, point, null) != null) {
+                        placed++;
                     }
-                    tag = fileTag;
                 }
-                else if (ActiveWorldTagData?.Count > 0) {
-                    //NBT文件不存在，说明是第一次有效加载，回退到旧版.twld的迁移数据
-                    tag = ActiveWorldTagData;
-                }
+                VaultLoadingProgress.ReportPlacement(job.CellIndex, job.Cells.Count);
+                return false;
+            }
 
-                if (tag?.Count > 0) {
+            if (job.SavedData != null) {
+                if (job.DataList == null) {
+                    job.DataList = job.SavedData.ContainsKey(key_TPData_TagList)
+                        ? job.SavedData.GetList<TagCompound>(key_TPData_TagList)
+                        : new List<TagCompound>();
                     VaultLoadingProgress.EnterPhase(LoadingPhase.LoadingWorldData);
-                    try {
-                        LoadWorldData(tag);
-                    } finally {
-                        //旧档迁移数据用完即弃；文件标签归 TagCache 所有，不能在此清空其内容
-                        ActiveWorldTagData = null;
+                }
+                if (job.DataIndex < job.DataList.Count) {
+                    int end = Math.Min(job.DataIndex + MaxLoadPlacementsPerTick, job.DataList.Count);
+                    while (job.DataIndex < end) {
+                        LoadTPData(job.DataList[job.DataIndex++]);
                     }
+                    return false;
                 }
             }
 
@@ -473,6 +567,7 @@ namespace InnoVault.TileProcessors
                 }
                 tp.LoadInWorld();
             }
+            return true;
         }
 
         /// <summary>
@@ -539,49 +634,37 @@ namespace InnoVault.TileProcessors
             return SaveMod.TryLoadRootTag(SaveWorld.SaveTPDataPath, out tag);
         }
 
-        /// <summary>
-        /// 载入世界所有TP实体的存档数据
-        /// </summary>
-        /// <param name="tag"></param>
-        internal static void LoadWorldData(TagCompound tag) {
-            if (!tag.ContainsKey(key_TPData_TagList)) {
+        //把一条存档记录应用到同名同位置的实体上，找不到实体时放一个占位实体保管数据
+        private static void LoadTPData(TagCompound thisTag) {
+            if (!thisTag.TryGet("data", out TagCompound data) || data.Count == 0) {
                 return;
             }
 
-            IList<TagCompound> list = tag.GetList<TagCompound>(key_TPData_TagList);
+            if (!thisTag.TryGet("unMod", out string mod)) {
+                mod = thisTag.GetString("mod");
+            }
+            if (!thisTag.TryGet("unType", out string name)) {
+                name = thisTag.GetString("name");
+            }
 
-            //遍历标签列表并在字典中查找匹配的 TileProcessor
-            foreach (TagCompound thisTag in list) {
-                if (!thisTag.TryGet("data", out TagCompound data) || data.Count == 0) {
-                    continue;
-                }
+            string fullName = VaultType<TileProcessor>.GetFullName(mod, name);
+            Point16 point = new(thisTag.GetShort("X"), thisTag.GetShort("Y"));
 
-                if (!thisTag.TryGet("unMod", out string mod)) {
-                    mod = thisTag.GetString("mod");
+            //从字典中查找匹配项
+            if (TP_NameAndPoint_To_Instance.TryGetValue((fullName, point), out TileProcessor tp)) {
+                try {
+                    tp.LoadData(data);
+                } catch (Exception ex) {
+                    VaultMod.LoggerError($"@LoadWorldData-{tp.ID}", $"LoadWorldData: " +
+                        $"An error occurred while trying to load the TP {tp}: {ex.Message}");
                 }
-                if (!thisTag.TryGet("unType", out string name)) {
-                    name = thisTag.GetString("name");
-                }
-
-                string fullName = VaultType<TileProcessor>.GetFullName(mod, name);
-                Point16 point = new(thisTag.GetShort("X"), thisTag.GetShort("Y"));
-
-                //从字典中查找匹配项
-                if (TP_NameAndPoint_To_Instance.TryGetValue((fullName, point), out TileProcessor tp)) {
-                    try {
-                        tp.LoadData(data);
-                    } catch (Exception ex) {
-                        VaultMod.LoggerError($"@LoadWorldData-{tp.ID}", $"LoadWorldData: " +
-                            $"An error occurred while trying to save the TP {tp}: {ex.Message}");
-                    }
-                }
-                else {
-                    try {
-                        _ = UnknowTP.Place(point, data, mod, name);
-                    } catch (Exception ex) {
-                        VaultMod.LoggerError($"@LoadWorldData-{tp.ID}", $"LoadWorldData: " +
-                            $"An error occurred while trying to save the TP {tp}: {ex.Message}");
-                    }
+            }
+            else {
+                try {
+                    _ = UnknowTP.Place(point, data, mod, name);
+                } catch (Exception ex) {
+                    VaultMod.LoggerError($"@LoadWorldData-{fullName}", $"LoadWorldData: " +
+                        $"An error occurred while trying to place a placeholder for the TP {fullName} at {point}: {ex.Message}");
                 }
             }
         }
