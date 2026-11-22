@@ -10,7 +10,7 @@ namespace InnoVault.Scenarios
     {
         private static readonly Dictionary<string, Func<object[], object>> Handlers = new(StringComparer.OrdinalIgnoreCase) {
             ["InScenarioStage"] = _ => LoadedScenarioStage != null,
-            ["InMainWorld"] = _ => ScenarioDirector.LoadedStage is RootScenario,
+            ["InMainWorld"] = _ => ScenarioDirector.LoadedStage is RootScenario && !LoadedElsewhere,
             ["StageKey"] = _ => LoadedScenarioStage?.Key,
             ["StageMod"] = _ => LoadedScenarioStage?.Mod?.Name,
             ["IsStageLoaded"] = IsStageLoaded,
@@ -27,6 +27,10 @@ namespace InnoVault.Scenarios
             result = handler(args);
             return true;
         }
+
+        //别的模组用自己的读档代码换进来的世界：后端照常在里面开一个根会话，但它不是玩家在菜单里选的主世界。
+        //单独起进程跑这种世界时那个进程里没有会话，联机客户端收不到场景树，那两处本来就答不是主世界，这里与它们一致
+        private static bool LoadedElsewhere => ScenarioPlatform.StageBackend is TmlStageBackend { LoadedElsewhere: true };
 
         //内存里的舞台属于一个场景舞台时是那个场景，主世界与主菜单里为空
         private static VaultScenario LoadedScenarioStage {

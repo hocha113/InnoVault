@@ -25,7 +25,7 @@ namespace InnoVault.TileProcessors
         private static readonly string key_TPData_TagList = "TPData_TagList";
         private static readonly object lockObject = new object();
         /// <summary>
-        /// 在世界中的TP实体的最大存在数量
+        /// 在世界中的TP实体的最大存在数量，即 <see cref="TP_InWorld"/> 的最大长度：列表满了以后新实体只能复用被腾出来的槽位
         /// </summary>
         public const int MaxTPInWorldCount = 32767;
         /// <summary>
@@ -77,7 +77,8 @@ namespace InnoVault.TileProcessors
         //找空槽的起点：它之前的槽位在上一次找的时候都被活跃实体占着，不必再看。清空列表时归零，Kill 腾出槽位时调回那个槽位。
         //世界载入与进服时一帧要放几百个实体，每次都从头找，总耗时会随实体数平方增长
         private static int freeSlotHint;
-        //上一次从头补找空槽的更新帧：直接把 Active 置假、不经 Kill 腾出的槽位落在起点之前，每个更新帧最多从头补找一次
+        //上一次从头补找空槽的更新帧：直接把 Active 置假、不经 Kill 腾出的槽位落在起点之前，每个更新帧最多从头补找一次，
+        //找到后起点停在那个槽位后面，同一帧里后续的查找从那里接着往后扫
         private static uint lastFullSlotSearch = uint.MaxValue;
         //Point16没有实现IEquatable<Point16>，默认比较器每次判等都要把它装箱，下面三个字典的键都含有它，所以各自配一个不装箱的比较器
         private sealed class IDAndPointComparer : IEqualityComparer<(int, Point16)>
@@ -265,16 +266,18 @@ namespace InnoVault.TileProcessors
         /// </remarks>
         /// <returns>
         /// 成功创建并注册的 <see cref="TileProcessor"/> 实例<br/>
-        /// 如果超过 <see cref="MaxTPInWorldCount"/> 或创建失败，返回 <see langword="null"/><br/>
+        /// 如果 <see cref="TP_InWorld"/> 已有 <see cref="MaxTPInWorldCount"/> 个槽位且没有空槽，或创建失败，返回 <see langword="null"/><br/>
         /// </returns>
         public static TileProcessor NewTPInWorld(int tpID, Point16 position, Item item) {
-            if (TP_InWorld.Count >= MaxTPInWorldCount) {
-                return null;
-            }
-
             //并行阶段禁止结构性修改世界列表/字典，延迟到Phase 2主线程执行
             if (TileProcessorParallel.InParallelPhase) {
                 TileProcessorParallel.Defer(() => NewTPInWorld(tpID, position, item));
+                return null;
+            }
+
+            //上限管的是列表长度：列表满了，被腾出来的槽位照样可以复用，满了又找不到空槽才拒绝
+            int slot = FindFreeSlot();
+            if (slot < 0 && TP_InWorld.Count >= MaxTPInWorldCount) {
                 return null;
             }
 
@@ -284,6 +287,14 @@ namespace InnoVault.TileProcessors
             newProcessor.Active = true;
             newProcessor.InitializePositionAndBounds();
             newProcessor.SetProperty();
+
+            //SetProperty 里放下的实体可能已经占了这个槽位
+            if (slot >= 0 && TP_InWorld[slot].Active) {
+                slot = FindFreeSlot();
+                if (slot < 0 && TP_InWorld.Count >= MaxTPInWorldCount) {
+                    return null;
+                }
+            }
 
             //Grouped型实体的加入会改变连通拓扑，标脏以便重建岛屿
             if (newProcessor.ParallelKind == ParallelExecutionKind.Grouped) {
@@ -295,7 +306,6 @@ namespace InnoVault.TileProcessors
             TP_NameAndPoint_To_Instance[(newProcessor.FullName, newProcessor.Position)] = newProcessor;
             TP_Point_To_Instance[newProcessor.Position] = newProcessor;
 
-            int slot = FindFreeSlot();
             if (slot >= 0) {
                 newProcessor.WhoAmI = TP_InWorld[slot].WhoAmI;
                 TP_InWorld[slot] = newProcessor;
@@ -326,6 +336,8 @@ namespace InnoVault.TileProcessors
                 lastFullSlotSearch = Main.GameUpdateCount;
                 for (int i = 0; i < start; i++) {
                     if (!TP_InWorld[i].Active) {
+                        //它之前的槽位都被占着，起点放到它后面：同一帧里接着放的实体顺着往后找，余下的这类槽位一趟就能用完
+                        freeSlotHint = i + 1;
                         return i;
                     }
                 }
@@ -354,7 +366,7 @@ namespace InnoVault.TileProcessors
         /// 在绝大多数情况下，都应该只使用这个方法添加新的TP实体，以确保处理完善
         /// </remarks>
         public static TileProcessor AddInWorld(int tileID, Point16 position, Item item) {
-            if (tileID == 0 || TP_InWorld.Count >= MaxTPInWorldCount) {//是的，我们拒绝泥土
+            if (tileID == 0) {//是的，我们拒绝泥土
                 return null;
             }
 
@@ -462,12 +474,21 @@ namespace InnoVault.TileProcessors
                     VaultMod.Instance.Logger.Error($"[LoadWorldTileProcessor] An exception occurred while waiting for VaultSave.LoadenWorld: {ex.Message}");
                 }
 
+                //等待期间离开了这个世界时，等到的就绪标记是下一个世界的：它的加载进度、物块和存档数据都不归这次加载
+                if (session != Volatile.Read(ref localLoadSession)) {
+                    return;
+                }
+
                 VaultLoadingProgress.EnterPhase(LoadingPhase.ScanningWorld);
                 VaultLoadingProgress.ReportLocal(VaultLoadingProgress.LocalWaitingWorldDataEnd);
 
                 LocalLoadJob job = new() { Session = session };
                 try {
                     job.Cells = ScanTargetCells();
+                    //读存档数据会整理缓存里的标签、清掉旧档迁移数据，扫描途中离开了世界就不再读
+                    if (session != Volatile.Read(ref localLoadSession)) {
+                        return;
+                    }
                     job.SavedData = ReadSavedDataForLoad();
                 } catch (Exception ex) {
                     VaultMod.Instance.Logger.Error($"[LoadWorldTileProcessor] An error occurred while scanning the world: {ex}");

@@ -178,6 +178,9 @@ namespace InnoVault.Scenarios
 
         public bool StartedOnStrandedStage => _stranded != null;
 
+        //这次会话所在的世界是别的模组用自己的读档代码换进来的（见 _loadedElsewhere）
+        internal bool LoadedElsewhere => _loadedElsewhere;
+
         private static Guid RootIdOf(WorldFileData world)
             => world.UniqueId != Guid.Empty
                 ? world.UniqueId
