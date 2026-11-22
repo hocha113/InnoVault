@@ -25,9 +25,9 @@ namespace InnoVault.Scenarios.Presets
         public Type Destination { get; init; }
 
         /// <summary>
-        /// 按钮此刻能不能点，缺省看导演层此刻能不能受理请求（<see cref="ScenarioDirector.Availability"/>）。不能点时按钮照常显示，点了只有一声提示音
+        /// 按钮此刻能不能点，缺省看导演层此刻能不能受理换舞台请求（<see cref="ScenarioDirector.TravelAvailability"/>）。不能点时按钮照常显示，点了只有一声提示音
         /// </summary>
-        protected internal virtual bool Available => ScenarioDirector.Availability == ScenarioRejectReason.None;
+        protected internal virtual bool Available => ScenarioDirector.TravelAvailability == ScenarioRejectReason.None;
 
         /// <summary>
         /// 点下按钮时调用（主线程，只在点按钮的那个客户端上），返回请求有没有被受理：受理后设置窗口随之收起。

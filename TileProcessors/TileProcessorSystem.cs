@@ -38,16 +38,38 @@ namespace InnoVault.TileProcessors
         }
 
         /// <inheritdoc/>
-        public override void PreWorldGen() {
-            //世界生成前清空上一个世界会话残留的TP实体，否则生成结束后的自动存档
-            //会把残留实体一并写进新世界的TP数据文件，造成跨世界数据污染
-            //清空前先等待可能仍在进行的后台保存，避免保存任务遍历列表时发生并发修改
+        public override void OnWorldLoad() {
+            //服务器上世界已经读进来，TP的本地加载要等 WorldGen.Hooks.OnWorldLoad 才开始。原版与舞台的服务器读档流程随后就会触发它；
+            //别的模组用自己的代码读档时不会触发，先记下来，由第一个更新帧补上，在那之前不保存TP数据。单人与客户端进入世界时一定会触发
+            if (VaultUtils.isServer) {
+                MarkLocalLoadPending();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override void PreWorldGen() => ResetForNewWorld();
+
+        /// <inheritdoc/>
+        public override void ClearWorld() {
+            //有的世界生成流程不广播 PreWorldGen（别的模组自己生成的世界），而原版每次清空世界都会派发 ClearWorld，在这里同样清掉上一个世界的TP。
+            //客户端进服时原版在网络线程上清空世界，客户端的TP由服务器的数据重建，这里不动
+            if (VaultUtils.isClient) {
+                return;
+            }
+            ResetForNewWorld();
+        }
+
+        //世界生成前、清空世界时清空上一个世界会话残留的TP实体，否则生成结束后的自动存档
+        //会把残留实体一并写进新世界的TP数据文件，造成跨世界数据污染
+        //清空前先等待可能仍在进行的后台保存，避免保存任务遍历列表时发生并发修改
+        private static void ResetForNewWorld() {
             VaultSave.WaitForPendingSave();
             InitializeWorldTP();
-            //上一个世界没登记完就离开时，它的载入任务要作废，加载进行中标志也还留着；
-            //这个标志会拦下生成结束后的那次自动存档，生成期放置的TP数据就写不进文件。待保存任务已在上面等完，这里放开是安全的
+            //上一个世界没登记完就离开时，它的载入任务要作废，加载进行中与待开始的标志也还留着；
+            //这些标志会拦下生成结束后的那次自动存档，生成期放置的TP数据就写不进文件。待保存任务已在上面等完，这里放开是安全的
             AbandonLocalLoad();
             VaultLoadingProgress.LocalTPLoadInProgress = false;
+            ClearLocalLoadPending();
         }
 
         /// <inheritdoc/>
@@ -87,6 +109,9 @@ namespace InnoVault.TileProcessors
             //加载系统的看门狗必须在 CanRunByWorld 门控之前驱动
             //否则客户端在网络加载期间(NetworkTPLoaded 为 false)会被门控挡下，导致超时检测与卡块重传永不触发
             VaultLoadingProgress.Tick();
+
+            //服务器的读档流程没有触发 WorldGen.Hooks.OnWorldLoad 时，本地加载还没开始，在这里开始
+            StartPendingLocalLoad();
 
             //世界载入的登记泵在门控之前驱动：门控要等它登记完实体、结束本地加载才会放行
             LocalLoadPump();

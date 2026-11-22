@@ -7,7 +7,7 @@ namespace InnoVault.Scenarios
     internal interface IScenarioStageBackend
     {
         //此刻能否开始（或继续准备）换舞台；返回空表示可以，否则返回给日志看的原因。幕布合上期间每帧都会再问一次。
-        //只在裁决端（单人与服务器）调用
+        //只在裁决端（单人与服务器）调用。transition 可以为空：ScenarioDirector.TravelAvailability 只问此刻能不能开始，不针对哪一次转场
         string CheckReady(ScenarioTransition transition);
 
         //主线程调用，旧舞台场景的子树已经停用、数据包已经写好。

@@ -47,6 +47,12 @@ namespace InnoVault.Scenarios
         private (string Path, Guid Id)? _stranded;
         //这一端是否拥有世界文件（单人与服务器）。在会话开始时记下：客户端掉线后原版立刻把 netMode 改回单人，那之后才轮到会话收尾
         private bool _ownsWorldFiles;
+        //最近一次经原版读档入口（WorldFile.LoadWorld）读进来的世界文件，从内存进入的舞台也记在这里。离开世界时不清：
+        //别的模组用自己的读档代码把玩家送回这个世界时，原版读档不会再跑一遍
+        private volatile string _lastReadWorld;
+        //这次会话所在的世界不是经原版读档入口读进来的，是别的模组用自己的读档代码换进来的。换舞台回来时只能用原版读档把它读回，
+        //读回来的不是那个模组交给玩家的世界（它自己的状态也还停在原处），所以这种世界里不换舞台
+        private bool _loadedElsewhere;
         private volatile bool _busy;
         private volatile bool _showingGenerationProgress;
         //客户端：这次换舞台的菜单阶段开始的时刻，不在该阶段时为空
@@ -65,9 +71,12 @@ namespace InnoVault.Scenarios
             if (_root == null) {
                 return "root world identity is unknown";
             }
+            if (_loadedElsewhere) {
+                return "the world in memory was loaded by another mod's own code, not through WorldFile.LoadWorld";
+            }
             if (Main.dedServ) {
                 //服务器没有本地玩家；玩家是否适合被带走由场景的否决钩子与裁决钩子决定
-                return SubworldLibraryInterop.AnySubworldActive() ? "a Subworld Library subworld is active" : null;
+                return null;
             }
             if (Main.gameMenu) {
                 return "the game is on the menu";
@@ -76,9 +85,6 @@ namespace InnoVault.Scenarios
             //倒下期间也可以换舞台：角色照样带过去，抵达时按目的地舞台的声明复活（ScenarioStage.ReviveOnArrival）
             if (player == null || !player.active) {
                 return "the local player is not active";
-            }
-            if (SubworldLibraryInterop.AnySubworldActive()) {
-                return "a Subworld Library subworld is active";
             }
             return null;
         }
@@ -126,18 +132,47 @@ namespace InnoVault.Scenarios
             WorldFileData active = Main.ActiveWorldFileData;
             _ownsWorldFiles = Main.netMode != NetmodeID.MultiplayerClient;
             _stranded = null;
+            _loadedElsewhere = false;
             if (_ownsWorldFiles && TryFindRootOfStageFile(active, out WorldFileData root)) {
                 ScenarioPlatform.Error("Scenario.StrandedStage", $"[Scenarios] The stage file {active.Path} was loaded outside a stage travel; returning to its root world {root.Path}");
                 _stranded = (active.Path, active.UniqueId);
                 active = root;
+            }
+            else if (_ownsWorldFiles && !IsLastReadWorld(active)) {
+                _loadedElsewhere = true;
+                ScenarioPlatform.Info($"[Scenarios] {active?.Path} was not read through WorldFile.LoadWorld; another mod loaded it with its own code, so stage travel is unavailable in this world");
             }
             _root = active;
             _rootId = RootIdOf(_root);
             _rootArchiveLock = GetArchiveLock();
             _departures.Clear();
             //别的模组自己换进来的世界不算根世界，不记
-            if (_ownsWorldFiles && _stranded == null && !SubworldLibraryInterop.AnySubworldActive()) {
+            if (_ownsWorldFiles && _stranded == null && !_loadedElsewhere) {
                 _lastRoot = _root;
+            }
+        }
+
+        //WorldFile.OnWorldLoad 时调用：原版读档入口刚读完一份世界文件（单人在读档线程上），从内存进入的舞台也补发这个事件
+        internal void OnWorldFileRead() => _lastReadWorld = WorldFileIdentity(Main.ActiveWorldFileData);
+
+        private bool IsLastReadWorld(WorldFileData world) {
+            string identity = WorldFileIdentity(world);
+            return identity != null && string.Equals(identity, _lastReadWorld, StringComparison.OrdinalIgnoreCase);
+        }
+
+        //同一份世界文件每次得到同一个字符串：本地文件取完整路径，云存档在云端路径前加前缀
+        private static string WorldFileIdentity(WorldFileData world) {
+            string path = world?.Path;
+            if (string.IsNullOrEmpty(path)) {
+                return null;
+            }
+            if (world.IsCloudSave) {
+                return "cloud:" + path;
+            }
+            try {
+                return Path.GetFullPath(path);
+            } catch (Exception) {
+                return path;
             }
         }
 
@@ -224,6 +259,7 @@ namespace InnoVault.Scenarios
             }
             _root = null;
             _stranded = null;
+            _loadedElsewhere = false;
             _departures.Clear();
             _rejoinStarted = null;
             RejoinStalled = false;
@@ -233,6 +269,8 @@ namespace InnoVault.Scenarios
             _root = null;
             _lastRoot = null;
             _stranded = null;
+            _loadedElsewhere = false;
+            _lastReadWorld = null;
             _departures.Clear();
             _keepPlayer = false;
             ScenarioTuning.Reset();

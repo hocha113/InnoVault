@@ -382,6 +382,7 @@ namespace InnoVault.TileProcessors
 
             OnKill();
             Active = false;
+            TileProcessorLoader.OnSlotFreed(this);
 
             foreach (var tpGlobal in HookOnKill.Enumerate()) {
                 tpGlobal.OnKill(this);

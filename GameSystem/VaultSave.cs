@@ -161,7 +161,7 @@ namespace InnoVault.GameSystem
             TryDo(SaveTileProcessors, "[SaveWorld] Failed to save TileProcessor data");
         }
         //统一加载世界相关数据
-        //TP实体的NBT数据不再在此处预读进静态缓存：TileProcessorLoader 会在消费点（LoadWorldTileProcessorInner）
+        //TP实体的NBT数据不再在此处预读进静态缓存：TileProcessorLoader 会在消费点（ReadSavedDataForLoad）
         //通过 TryReadSavedTPData 实时读取，这里只需保证备份修复先于读取发生（LoadenWorld 握手保证了这一点）
         private static void DoLoadWorld() {
             //加载前先检查主文件是否可用，必要时用备份 zip 恢复，避免主文件损坏直接导致整份世界数据回退默认值
@@ -188,6 +188,11 @@ namespace InnoVault.GameSystem
             //导致生成期写入的TP数据（如结构间的链接）永远无法落盘，新世界首次进入时全部回退为默认值
             //注意二：不能以"没有活跃 TP"为由跳过保存，否则当世界内 TP 全部被移除时旧文件不会更新，下次加载会复活幽灵数据
             if (VaultLoadingProgress.LocalTPLoadInProgress) {
+                return;
+            }
+            //服务器上世界已经读进来、本地加载还没开始（读档流程没有触发 WorldGen.Hooks.OnWorldLoad，等第一个更新帧补上）：
+            //TP_InWorld 里不是这个世界的实体，这时保存会把文件写成空表。世界生成发生在读档之前，生成后的那次存档不受影响
+            if (TileProcessorLoader.LocalLoadPending) {
                 return;
             }
 

@@ -40,11 +40,18 @@ namespace InnoVault.TileProcessors
         private static readonly ConcurrentQueue<LocalLoadJob> localLoadJobs = new();
         //正在主线程上分帧登记的载入任务，仅主线程访问
         private static LocalLoadJob activeLocalLoad;
+        //服务器上世界已经读进来、本地加载还没开始。原版与舞台的服务器读档流程随后会触发 WorldGen.Hooks.OnWorldLoad 开始加载；
+        //别的模组用自己的代码读档时不触发，由 TileProcessorSystem 在第一个更新帧补上。离开世界时不清：退出时排队的保存任务还要看它
+        private static volatile bool localLoadPending;
         /// <summary>
         /// 是否加载好了TP实体到世界中<br/>
         /// 该状态现已由 <see cref="VaultLoadingProgress"/> 统一管理，此处仅作兼容转发
         /// </summary>
         public static bool LoadenTP => VaultLoadingProgress.LocalTPLoaded;
+        /// <summary>
+        /// 服务器上世界已经读进来、本地TP加载还没有开始：这时 <see cref="TP_InWorld"/> 里还不是这个世界的实体，不保存TP数据
+        /// </summary>
+        internal static bool LocalLoadPending => localLoadPending;
         /// <summary>
         /// 当前TP实体的最大ID
         /// </summary>
@@ -67,6 +74,11 @@ namespace InnoVault.TileProcessors
         /// 安全起见，应当使用for配合倒序遍历，或者使用.ToList克隆该集合的快照副本进行访问
         /// </summary>
         public static List<TileProcessor> TP_InWorld { get; private set; } = [];
+        //找空槽的起点：它之前的槽位在上一次找的时候都被活跃实体占着，不必再看。清空列表时归零，Kill 腾出槽位时调回那个槽位。
+        //世界载入与进服时一帧要放几百个实体，每次都从头找，总耗时会随实体数平方增长
+        private static int freeSlotHint;
+        //上一次从头补找空槽的更新帧：直接把 Active 置假、不经 Kill 腾出的槽位落在起点之前，每个更新帧最多从头补找一次
+        private static uint lastFullSlotSearch = uint.MaxValue;
         //Point16没有实现IEquatable<Point16>，默认比较器每次判等都要把它装箱，下面三个字典的键都含有它，所以各自配一个不装箱的比较器
         private sealed class IDAndPointComparer : IEqualityComparer<(int, Point16)>
         {
@@ -266,8 +278,6 @@ namespace InnoVault.TileProcessors
                 return null;
             }
 
-            TileProcessor reset = null;
-
             TileProcessor newProcessor = TP_ID_To_Instance[tpID].Clone();
             newProcessor.Position = position;
             newProcessor.TrackItem = item;
@@ -285,28 +295,52 @@ namespace InnoVault.TileProcessors
             TP_NameAndPoint_To_Instance[(newProcessor.FullName, newProcessor.Position)] = newProcessor;
             TP_Point_To_Instance[newProcessor.Position] = newProcessor;
 
-            bool add = true;
-            for (int i = 0; i < TP_InWorld.Count; i++) {
-                if (TP_InWorld[i].Active) {
-                    continue;//如果目标的实体槽位是活跃的就跳过
-                }
-
-                newProcessor.WhoAmI = TP_InWorld[i].WhoAmI;
-                TP_InWorld[i] = newProcessor;
-                add = false;
-                reset = newProcessor;
-                break;
+            int slot = FindFreeSlot();
+            if (slot >= 0) {
+                newProcessor.WhoAmI = TP_InWorld[slot].WhoAmI;
+                TP_InWorld[slot] = newProcessor;
+                return newProcessor;
             }
 
-            if (!add) {//如果遍历至末尾也没能找到空闲槽位插入实体，就进行扩容
-                return reset;
-            }
-
+            //没有空闲槽位，就进行扩容
             newProcessor.WhoAmI = TP_InWorld.Count;
-            reset = newProcessor;
             TP_InWorld.Add(newProcessor);
+            freeSlotHint = TP_InWorld.Count;
 
-            return reset;
+            return newProcessor;
+        }
+
+        //找一个空槽放新实体，没有时返回 -1
+        private static int FindFreeSlot() {
+            int count = TP_InWorld.Count;
+            int start = Math.Min(freeSlotHint, count);
+            for (int i = start; i < count; i++) {
+                if (!TP_InWorld[i].Active) {
+                    freeSlotHint = i + 1;
+                    return i;
+                }
+            }
+            freeSlotHint = count;
+
+            if (start > 0 && lastFullSlotSearch != Main.GameUpdateCount) {
+                lastFullSlotSearch = Main.GameUpdateCount;
+                for (int i = 0; i < start; i++) {
+                    if (!TP_InWorld[i].Active) {
+                        return i;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// 实体被 <see cref="TileProcessor.Kill"/> 后调用：它腾出的槽位成为下一次找空槽的起点
+        /// </summary>
+        internal static void OnSlotFreed(TileProcessor tp) {
+            int slot = tp.WhoAmI;
+            if (slot >= 0 && slot < freeSlotHint && slot < TP_InWorld.Count && ReferenceEquals(TP_InWorld[slot], tp)) {
+                freeSlotHint = slot;
+            }
         }
 
         /// <summary>
@@ -359,6 +393,7 @@ namespace InnoVault.TileProcessors
             else {
                 TP_InWorld.Clear();
             }
+            freeSlotHint = 0;
 
             if (TP_IDAndPoint_To_Instance == null) {
                 TP_IDAndPoint_To_Instance = new(IDAndPointComparer.Instance);
@@ -402,15 +437,20 @@ namespace InnoVault.TileProcessors
         /// 此方法会首先移除不再活跃的模块，然后在后台线程上扫描整个世界的每一个 Tile、读出存档数据，
         /// 再由 <see cref="LocalLoadPump"/> 在主线程上分帧识别多结构物块的左上角 Tile、登记实体并应用存档数据，
         /// 最后调用所有处于激活状态的模块的 <see cref="TileProcessor.LoadInWorld"/><br/>
-        /// 世界这时已经在主线程上更新和绘制，登记放在主线程上，别处遍历 <see cref="TP_InWorld"/> 或按位置查询实体时才不会撞上并发修改
+        /// 世界这时已经在主线程上更新和绘制，登记放在主线程上，别处遍历 <see cref="TP_InWorld"/> 或按位置查询实体时才不会撞上并发修改<br/>
+        /// 由 <see cref="WorldGen.Hooks.OnWorldLoad"/> 触发；服务器的读档流程没有触发它时，由 <see cref="StartPendingLocalLoad"/> 在第一个更新帧补调
         /// </remarks>
         public static void LoadWorldTileProcessor() {
+            //世界生成完马上读档时（服务器自动生成世界、别的模组生成后直接进入），生成后那次后台存档可能还在遍历实体列表，等它写完再清空
+            VaultSave.WaitForPendingSave();
             InitializeWorldTP();
 
             //进入的世界没有派发过世界数据的读取时（没存过本模组数据的世界、别的模组在内存里生成的世界）在这里补上，下面的等待才不会空等到超时
             VaultSave.EnsureWorldLoadDispatched();
 
             VaultLoadingProgress.BeginLocalLoad();
+            //加载进行中的标志已经置上，之后的保存由它拦下
+            localLoadPending = false;
             int session = Interlocked.Increment(ref localLoadSession);
 
             Task.Run(async () => {
@@ -525,6 +565,26 @@ namespace InnoVault.TileProcessors
         /// 作废还在后台扫描或主线程登记中的载入任务，离开世界与生成世界时调用
         /// </summary>
         internal static void AbandonLocalLoad() => Interlocked.Increment(ref localLoadSession);
+
+        /// <summary>
+        /// 服务器读进一个世界时调用（<see cref="TileProcessorSystem.OnWorldLoad"/>）：记下这个世界的本地加载还没开始
+        /// </summary>
+        internal static void MarkLocalLoadPending() => localLoadPending = true;
+
+        /// <summary>
+        /// 世界生成前、清空世界时调用：上一个世界的待开始标记作废，调用方已经等完挂起的保存
+        /// </summary>
+        internal static void ClearLocalLoadPending() => localLoadPending = false;
+
+        /// <summary>
+        /// 由 <see cref="TileProcessorSystem.PostUpdateEverything"/> 每帧调用：世界读进来了，本地加载却一直没有开始，就在这里开始
+        /// </summary>
+        internal static void StartPendingLocalLoad() {
+            if (localLoadPending) {
+                VaultMod.Instance.Logger.Info("[LoadWorldTileProcessor] The world was loaded without WorldGen.Hooks.OnWorldLoad; starting the TileProcessor load on the first update");
+                LoadWorldTileProcessor();
+            }
+        }
 
         //把载入任务推进一帧，全部完成时返回 true
         private static bool StepLocalLoad(LocalLoadJob job) {

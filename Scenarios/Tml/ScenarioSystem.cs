@@ -34,7 +34,6 @@ namespace InnoVault.Scenarios
             Netplay.OnDisconnect -= OnDisconnected;
             Main.OnTickForThirdPartySoftwareOnly -= OnClientTick;
             ScenarioTakeovers.Unload();
-            SubworldLibraryInterop.Reset();
             ScenarioPlatform.StageBackend?.Reset();
             ScenarioDirector.Reset();
             ScenarioCameraPolicy.Reset();
@@ -56,8 +55,10 @@ namespace InnoVault.Scenarios
             VaultType<GlobalScenario>.UniversalInstances.Clear();
         }
 
-        //先按还原日志补还原上次没来得及写回的区域，再激活新舞台场景：场景的还原区记录到的是原貌
+        //原版读档成功时（从内存进入的舞台也补发一次）：记下读进来的是哪份世界文件，换舞台只换走这样读进来的世界；
+        //然后先按还原日志补还原上次没来得及写回的区域，再激活新舞台场景：场景的还原区记录到的是原貌
         internal static void OnStageFileLoaded() {
+            (ScenarioPlatform.StageBackend as TmlStageBackend)?.OnWorldFileRead();
             TmlRestoreBackend.RecoverJournals();
             ScenarioDirector.NotifyStageLoaded();
         }

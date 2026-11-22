@@ -73,6 +73,25 @@ namespace InnoVault.Scenarios
         public static ScenarioRejectReason Availability => CheckAvailability();
 
         /// <summary>
+        /// 此刻能否发起换舞台，<see cref="ScenarioRejectReason.None"/> 表示可以。在 <see cref="Availability"/> 之外还问换舞台后端此刻能不能开始：
+        /// 例如当前世界是别的模组用自己的读档代码换进来的，换舞台会被拒绝（<see cref="ScenarioRejectReason.NotReady"/>），激活区域场景不受影响。
+        /// 回城、传送门这类换舞台的入口用它判断是否可用。多人客户端上换舞台由服务器裁决，这里只有 <see cref="Availability"/> 那一层
+        /// </summary>
+        public static ScenarioRejectReason TravelAvailability {
+            get {
+                ScenarioRejectReason reason = CheckAvailability();
+                if (reason != ScenarioRejectReason.None || !ScenarioPlatform.IsAuthority) {
+                    return reason;
+                }
+                IScenarioStageBackend backend = ScenarioPlatform.StageBackend;
+                if (backend == null) {
+                    return ScenarioRejectReason.StageBackendUnavailable;
+                }
+                return backend.CheckReady(null) == null ? ScenarioRejectReason.None : ScenarioRejectReason.NotReady;
+            }
+        }
+
+        /// <summary>
         /// 此刻内存里这块舞台属于哪个舞台场景，读档线程与世界卸载钩子里也能问：平时就是 <see cref="Stage"/>；换舞台途中，旧舞台存盘之前是离开的那一个，
         /// 之后是要进的那一个；多人客户端还没拿到服务器的场景树时（出生之前、刚出生）是世界数据里带来的那个场景的<b>模板</b>。
         /// 主菜单里为空。用 <c>is</c> 判断类型，或者用 <see cref="IsStageLoaded{T}"/>
