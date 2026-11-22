@@ -164,6 +164,8 @@ namespace InnoVault.GameSystem
         //TP实体的NBT数据不再在此处预读进静态缓存：TileProcessorLoader 会在消费点（ReadSavedDataForLoad）
         //通过 TryReadSavedTPData 实时读取，这里只需保证备份修复先于读取发生（LoadenWorld 握手保证了这一点）
         private static void DoLoadWorld() {
+            //Worlds 子目录里的世界改用带子目录的键之后，按新键第一次进入时先把旧键的文件复制过来，下面的修复与读取都按新键
+            TryDo(SaveWorld.CopyLegacyData, "[LoadWorld] Failed to copy the world data saved under the old file-name key");
             //加载前先检查主文件是否可用，必要时用备份 zip 恢复，避免主文件损坏直接导致整份世界数据回退默认值
             TryDo(() => RepairFromBackupIfNeeded(SaveWorld.GetInstance<SaveWorld>().SavePath, SaveWorld.BackupPath)
                 , "[LoadWorld] Failed to repair world data from backup");

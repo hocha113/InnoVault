@@ -1031,7 +1031,7 @@ namespace InnoVault.Scenarios
             TryDelete(twld);
             TryDelete(twld + ".bak");
             TryDelete(MetaPath(path));
-            SaveWorld.DeleteWorldData(Path.GetFileNameWithoutExtension(path));
+            SaveWorld.DeleteWorldData(SaveWorld.GetWorldDataKey(path, false));
             DeleteMap(id);
             ScenarioRestoreJournal.DeleteFor(id);
         }
