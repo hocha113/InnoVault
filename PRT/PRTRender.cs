@@ -311,10 +311,9 @@ namespace InnoVault.PRT
         /// <param name="spriteBatch">用于进行绘制操作的 SpriteBatch</param>
         /// <param name="spriteSortMode">排序模式，默认为 <see cref="SpriteSortMode.Deferred"/></param>
         public static void BeginDrawingWithMode(PRTDrawModeEnum drawMode, SpriteBatch spriteBatch, SpriteSortMode spriteSortMode = SpriteSortMode.Deferred) {
+            //Main.Rasterizer 是 FNA 的共享预设，只读使用：这里曾把它和设备上正绑着的状态改成开剪裁、整局不恢复，
+            //所有用该预设开批次的代码都被带上剪裁测试；整屏剪裁对粒子本来就不起作用，屏外处理由 ShouldKillWhenOffScreen 负责
             var rasterizer = Main.Rasterizer;
-            rasterizer.ScissorTestEnable = true;
-            Main.instance.GraphicsDevice.RasterizerState.ScissorTestEnable = true;
-            Main.instance.GraphicsDevice.ScissorRectangle = new Rectangle(0, 0, Main.screenWidth, Main.screenHeight);
 
             switch (drawMode) {
                 case PRTDrawModeEnum.AlphaBlend:
