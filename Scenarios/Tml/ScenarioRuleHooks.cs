@@ -125,10 +125,24 @@ namespace InnoVault.Scenarios
 
     internal sealed class ScenarioRulePlayer : ModPlayer
     {
-        //PreUpdateMovement 在原版重力与高空低重力系数之后、移动之前。每一端都会更新所有玩家，按这个玩家自己所在的层取值，其他端的推算才与它本机一致
-        public override void PreUpdateMovement() {
+        //PostUpdateRunSpeeds 位于原版高空低重力衰减之后、飞行与重力速度积分之前（PreUpdateMovement 晚于重力积分，改 gravity 不会影响当帧下落）。
+        //先按原版公式精确抵消太空低重力系数，既消除高空失重，又保留水/蜂蜜浮力与减益修正；每一端都会更新所有玩家，按其所在层取值保证推算一致
+        public override void PostUpdateRunSpeeds() {
             if (ScenarioRuntime.RulesFor(Player.whoAmI).Pick(static r => r.Gravity) is float gravity) {
-                Player.gravity = Terraria.Player.defaultGravity * gravity;
+                double surfaceDiv = Main.remixWorld ? Main.worldSurface : Main.worldSurface / 6.0;
+                if (surfaceDiv > 0.0) {
+                    float widthFactor = Main.maxTilesX / 4200f;
+                    widthFactor *= widthFactor;
+                    float spaceScale = (float)((Player.position.Y / 16f - (60f + 10f * widthFactor)) / surfaceDiv);
+                    float minScale = Main.remixWorld ? 0.1f : 0.25f;
+                    spaceScale = MathHelper.Clamp(spaceScale, minScale, 1f);
+                    if (spaceScale < 1f) {
+                        Player.gravity /= spaceScale;
+                    }
+                }
+                if (gravity != 1f) {
+                    Player.gravity *= gravity;
+                }
             }
         }
 
