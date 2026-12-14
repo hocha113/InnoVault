@@ -15,31 +15,34 @@ namespace InnoVault.Models3D.Runtime
     /// <br/>挂载在 <see cref="RenderHandle"/> 的多个分层钩子上，按 <see cref="Model3DLayer"/> 绘制 3D 模型
     /// <br/>对外暴露三层 API：
     /// <list type="bullet">
-    /// <item><b>便捷 API</b>：<see cref="Submit"/> / <see cref="RegisterPersistent"/>
-    /// / <see cref="Draw(Vault3DModel, Vector2, Vector3, Vector3, Model3DLayer, Color?)"/>，最常用 80% 场景</item>
-    /// <item><b>扩展 API</b>：实例 / 材质上的 <c>Effect</c> / <c>EffectProvider</c> / <c>ConfigureEffect</c> / <c>RenderStateOverride</c>
+    /// <item>便捷 API：<see cref="Submit"/> / <see cref="RegisterPersistent"/>
+    /// / <see cref="Draw(Vault3DModel, Vector2, Vector3, Vector3, Model3DLayer, Color?)"/>，覆盖大多数常见场景</item>
+    /// <item>扩展 API：实例 / 材质上的 <c>Effect</c> / <c>EffectProvider</c> / <c>ConfigureEffect</c> / <c>RenderStateOverride</c>
     /// / <c>Pre/Post DrawInstance/Group</c> 字段，配合 <see cref="ResolveLighting"/> / <see cref="PreDrawInstance"/>
     /// / <see cref="PostDrawInstance"/> / <see cref="PreDrawGroup"/> / <see cref="PostDrawGroup"/> 全局静态事件，
     /// 以及 <see cref="OnLayerRendered"/> / <see cref="CompositeOverride"/> RT 后处理钩子</item>
-    /// <item><b>原子 API</b>：<see cref="DrawInstance"/> / <see cref="DrawMeshGroup"/> / <see cref="DrawMeshPrimitives"/>
+    /// <item>原子 API：<see cref="DrawInstance"/> / <see cref="DrawMeshGroup"/> / <see cref="DrawMeshPrimitives"/>
     /// / <see cref="BuildWorldMatrix"/> / <see cref="BuildScreenViewMatrix"/> / <see cref="BuildScreenProjection"/>
-    /// / <see cref="ApplyLighting"/> / <see cref="DefaultEffect"/>，允许开发者在自己的 <see cref="RenderHandle"/>
-    /// 中完全手写一遍 3D 绘制路径，同时仍复用 OBJ 加载与渲染基础设施</item>
+    /// / <see cref="ApplyLighting"/> / <see cref="DefaultEffect"/>。也可使用 <see cref="DrawInScene"/>
+    /// 在自定义 RenderHandle 或独立相机中复用模型动画与材质管线</item>
     /// </list>
-    /// <br/><b>Effect 解析优先级链</b>：显式 effectOverride &gt; <see cref="Model3DInstance.Effect"/>
+    /// <br/>Effect 解析优先级链：显式 effectOverride &gt; <see cref="Model3DInstance.Effect"/>
     /// &gt; <see cref="Model3DInstance.EffectProvider"/>.Resolve &gt; <see cref="Model3DMaterial.Effect"/>
     /// &gt; <see cref="Model3DMaterial.EffectProvider"/>.Resolve &gt; 默认 <see cref="BasicEffect"/>
-    /// <br/><b>RenderState 解析顺序</b>：<see cref="Model3DInstance.RenderStateOverride"/>
-    /// &gt; <see cref="Model3DMaterial.RenderStateOverride"/> &gt; 桶级默认（Opaque / NonPremultiplied + 实例 bool 字段）
-    /// <br/><b>注意</b>：当使用非 <see cref="BasicEffect"/> 的自定义 Effect 时，渲染器不会自动写入光照 / Tint / Texture 等参数，
-    /// 调用方需自行在 <see cref="IModel3DEffectProvider.Configure"/> 或 <c>ConfigureEffect</c> 委托中处理；
-    /// 这是为了把"自定义 shader 的参数语义"完全交给开发者，避免框架做出不正确的假设
+    /// <br/>RenderState 解析顺序：<see cref="Model3DInstance.RenderStateOverride"/>
+    /// &gt; <see cref="Model3DMaterial.RenderStateOverride"/> &gt; 分组默认（不透明 Opaque，透明 BasicEffect 使用 AlphaBlend）
+    /// <br/>注意：当使用非 <see cref="BasicEffect"/> 的自定义 Effect 时，渲染器不会自动写入光照 / Tint / Texture 等参数，
+    /// 调用方需自行在 <see cref="IModel3DEffectProvider.Configure"/> 或 <c>ConfigureEffect</c> 委托中处理，
+    /// 避免框架对自定义 shader 参数名做出错误假设
     /// <br/>World / View / Projection 矩阵会被自动写入（仅当 Effect 实现 <see cref="IEffectMatrices"/>），减少样板代码
     /// </summary>
     public sealed class Model3DRenderer : RenderHandle
     {
         /// <inheritdoc/>
         public override float Weight => 5f; //在 PRT 之后，避免覆盖粒子的画布状态
+
+        /// <inheritdoc/>
+        public override PlayerDrawPass PlayerDrawPasses => PlayerDrawPass.AfterProjectiles;
 
         /// <summary>
         /// 当前活跃的渲染器单例（由 <see cref="VaultRegister"/> 设置）
@@ -56,14 +59,14 @@ namespace InnoVault.Models3D.Runtime
         /// <summary>
         /// 每实例光照解析事件，在每个可见实例绘制前触发
         /// <br/>订阅者拿到的 config 是 <see cref="GlobalLighting"/> 或 <see cref="Model3DInstance.LightingOverride"/> 的拷贝，
-        /// 可以放心 mutate；未来扩展点光、阴影等新能力时会在此处加更多解析事件
-        /// <br/>典型用法："让所有 boss 的主光朝向玩家光标"、"按 tile light 调整 ambient"等
+        /// 可以安全修改；未来扩展点光、阴影等新能力时会在此处加更多解析事件
+        /// <br/>典型用法：让 Boss 的主光朝向玩家光标、按物块光照调整环境光等
         /// </summary>
         public static event Model3DLightingResolver ResolveLighting;
 
         /// <summary>
         /// 全局静态事件：每个实例绘制开始前触发；调用顺序在 <see cref="Model3DInstance.PreDrawInstance"/> 之后
-        /// <br/>典型用法：让 mod 全局收集"本帧将要绘制的所有 3D 实例"以便做后处理或调试
+        /// <br/>在当前层的实例收集阶段触发，可能早于其他实例的 PostDrawInstance；设备状态请在分组回调中设置
         /// </summary>
         public static event Model3DDrawCallback PreDrawInstance;
 
@@ -84,19 +87,19 @@ namespace InnoVault.Models3D.Runtime
 
         /// <summary>
         /// 一层 3D 模型绘制结果已经写入 RT（但尚未合成回屏幕）时触发
-        /// <br/>订阅者可在此 take 一份 RT 的拷贝，做模型描边、外发光、扭曲遮罩等任意后处理
+        /// <br/>订阅者可在此读取该 RT 的渲染结果，做模型描边、外发光、扭曲遮罩等后处理
         /// <br/>注意：触发时 GraphicsDevice 已经从 RT 切回上一级，但 SpriteBatch 处于非 Active 状态
         /// </summary>
         public static event Action<Model3DLayer, RenderTarget2D> OnLayerRendered;
 
         /// <summary>
-        /// 自定义合成回调；返回 <see langword="true"/> 表示"我已经把 RT 合成到屏幕了，渲染器不要再走默认合成路径"
+        /// 自定义合成回调；返回 <see langword="true"/> 表示已自行完成 RT 合成，渲染器跳过默认合成路径
         /// <br/>典型用法：用自定义 shader 把 3D 层叠加回画面（色调映射、扭曲、辉光等）
         /// </summary>
         /// <param name="layer">当前正在合成的层</param>
         /// <param name="rt">本层 3D 渲染结果（PreMultiplied alpha 风格）</param>
         /// <param name="spriteBatch">主 <see cref="SpriteBatch"/>，调用时处于非 Active 状态；如自行 Begin 必须 End</param>
-        /// <returns>是否已自行消费合成；返回 false 则继续走默认合成（AlphaBlend + sprite quad）</returns>
+        /// <returns>是否已自行完成合成；返回 false 则继续走默认合成（AlphaBlend + sprite quad）</returns>
         public delegate bool Model3DCompositeOverride(Model3DLayer layer, RenderTarget2D rt, SpriteBatch spriteBatch);
 
         /// <summary>
@@ -108,11 +111,11 @@ namespace InnoVault.Models3D.Runtime
         /// 当前正在被渲染器使用的层级 RT；仅在管线运行中（<see cref="OnLayerRendered"/> / <see cref="CompositeOverride"/> 期间）非空
         /// <br/>外部不应缓存此 RT，因为分辨率变化时它会被释放重建
         /// </summary>
-        public static RenderTarget2D CurrentLayerRT => Instance?._model3DRT;
+        public static RenderTarget2D CurrentLayerRT { get; private set; }
 
         /// <summary>
         /// 渲染器持有的默认 <see cref="BasicEffect"/>；首次访问时会按需在主线程构造
-        /// <br/>外部 RenderHandle 在原子 API 路径上需要"借用一个 BasicEffect"时可直接复用此实例，避免重复创建
+        /// <br/>外部 RenderHandle 在原子 API 路径上需要复用 BasicEffect 时可直接取此实例，避免重复创建
         /// </summary>
         public static BasicEffect DefaultEffect {
             get {
@@ -129,26 +132,53 @@ namespace InnoVault.Models3D.Runtime
             }
         }
 
-        //每帧/每实例复用，避免分配；写入前从 source 拷贝，写入后由订阅者按需修改
-        //同时作为公开静态 DrawInstance API 的 lighting scratch（主线程渲染单一调用栈，无并发问题）
-        private static readonly Model3DLightingConfig _scratchLighting = new Model3DLightingConfig();
-
-        //每层一个临时提交桶；每帧绘制完即清空
+        //按层处理临时队列。常驻实例只注册一次，收集时按最新 Layer 筛选。
         private readonly List<Model3DInstance>[] _transientByLayer;
-        //每层一个常驻实例桶；不会在帧间清空
-        private readonly List<Model3DInstance>[] _persistentByLayer;
+        private readonly List<Model3DInstance> _persistent = new();
+        private readonly HashSet<Model3DInstance> _drawnPersistent = new();
         private readonly object _persistentLock = new object();
 
         private BasicEffect _effect;
         private bool _effectInitFailed;
+        private static BlendState _straightAlpha;
+
+        //颜色按源 Alpha 预乘，Alpha 通道本身不能再乘一次源 Alpha。
+        private static BlendState StraightAlpha => _straightAlpha ??= new BlendState {
+            ColorSourceBlend = Blend.SourceAlpha,
+            ColorDestinationBlend = Blend.InverseSourceAlpha,
+            AlphaSourceBlend = Blend.One,
+            AlphaDestinationBlend = Blend.InverseSourceAlpha,
+        };
 
         //Models3D 自己的渲染目标，必须带 Depth24 才能真正使用深度测试
         private RenderTarget2D _model3DRT;
         private bool _rtInitFailed;
 
-        //复用的临时桶，避免每帧分配
-        private readonly List<Model3DInstance> _opaqueScratch = new List<Model3DInstance>(32);
-        private readonly List<Model3DInstance> _transparentScratch = new List<Model3DInstance>(8);
+        private readonly List<Model3DInstance> _queue = new();
+        private readonly List<PreparedInstance> _opaqueScratch = new(32);
+        private readonly List<PreparedInstance> _transparentScratch = new(8);
+        private static readonly Stack<PreparedInstance> _pool = new();
+
+        //混合材质实例跨两个 pass 共用同一个上下文，确保只推进一次动画、调用一次实例级回调。
+        private sealed class PreparedInstance
+        {
+            public readonly Model3DLightingConfig Lighting = new();
+            public readonly List<(Model3DMeshGroup Group, Model3DMaterial Material, bool Transparent)> Groups = new();
+            public Model3DDrawContext Context;
+            public int Order;
+            public bool HasOpaque;
+            public bool HasTransparent;
+            public bool Failed;
+
+            public static PreparedInstance Rent() => _pool.TryPop(out var item) ? item : new PreparedInstance();
+
+            public void Release() {
+                Context = default;
+                Groups.Clear();
+                HasOpaque = HasTransparent = Failed = false;
+                _pool.Push(this);
+            }
+        }
 
         //保存绘制前的 GraphicsDevice 状态，绘制后恢复
         private struct SavedState
@@ -157,6 +187,8 @@ namespace InnoVault.Models3D.Runtime
             public DepthStencilState Depth;
             public RasterizerState Rasterizer;
             public SamplerState Sampler0;
+            public Viewport Viewport;
+            public Rectangle Scissor;
         }
 
         /// <summary>
@@ -165,10 +197,8 @@ namespace InnoVault.Models3D.Runtime
         public Model3DRenderer() {
             int layerCount = Enum.GetValues(typeof(Model3DLayer)).Length;
             _transientByLayer = new List<Model3DInstance>[layerCount];
-            _persistentByLayer = new List<Model3DInstance>[layerCount];
             for (int i = 0; i < layerCount; i++) {
                 _transientByLayer[i] = new List<Model3DInstance>();
-                _persistentByLayer[i] = new List<Model3DInstance>();
             }
         }
 
@@ -186,7 +216,7 @@ namespace InnoVault.Models3D.Runtime
         }
 
         /// <summary>
-        /// 提交一个 3D 实例到当前帧绘制队列，绘制完成后会被自动清除
+        /// 提交一个 3D 实例到当前帧绘制队列，按提交时的层渲染。需在目标层之前提交，帧末丢弃未处理项
         /// </summary>
         /// <param name="instance">要绘制的实例</param>
         public static void Submit(Model3DInstance instance) {
@@ -222,7 +252,7 @@ namespace InnoVault.Models3D.Runtime
         }
 
         /// <summary>
-        /// 注册常驻实例。常驻实例每帧都会被绘制，直到调用 <see cref="UnregisterPersistent"/>
+        /// 注册常驻实例，直到调用 <see cref="UnregisterPersistent"/>。更改 Layer 不需重新注册，每帧最多绘制一次
         /// </summary>
         public static bool RegisterPersistent(Model3DInstance instance) {
             if (instance == null || instance.Model == null) {
@@ -233,15 +263,14 @@ namespace InnoVault.Models3D.Runtime
                 return false;
             }
             int layerIdx = (int)instance.Layer;
-            if ((uint)layerIdx >= (uint)self._persistentByLayer.Length) {
+            if ((uint)layerIdx >= (uint)self._transientByLayer.Length) {
                 return false;
             }
             lock (self._persistentLock) {
-                List<Model3DInstance> bucket = self._persistentByLayer[layerIdx];
-                if (bucket.Contains(instance)) {
+                if (self._persistent.Contains(instance)) {
                     return false;
                 }
-                bucket.Add(instance);
+                self._persistent.Add(instance);
             }
             return true;
         }
@@ -258,13 +287,8 @@ namespace InnoVault.Models3D.Runtime
                 return false;
             }
             lock (self._persistentLock) {
-                for (int i = 0; i < self._persistentByLayer.Length; i++) {
-                    if (self._persistentByLayer[i].Remove(instance)) {
-                        return true;
-                    }
-                }
+                return self._persistent.Remove(instance);
             }
-            return false;
         }
 
         /// <summary>
@@ -276,9 +300,7 @@ namespace InnoVault.Models3D.Runtime
                 return;
             }
             lock (self._persistentLock) {
-                for (int i = 0; i < self._persistentByLayer.Length; i++) {
-                    self._persistentByLayer[i].Clear();
-                }
+                self._persistent.Clear();
             }
         }
 
@@ -288,14 +310,7 @@ namespace InnoVault.Models3D.Runtime
 
         /// <inheritdoc/>
         public override void DrawBeforeTiles(SpriteBatch spriteBatch, GraphicsDevice graphicsDevice, RenderTarget2D screenSwap) {
-            //进入时 SpriteBatch Active；要 End → 3D → Begin 恢复
-            if (IsLayerEmpty(Model3DLayer.BeforeTiles)) {
-                return;
-            }
-            spriteBatch.End();
-            DrawLayerInternal(graphicsDevice, Model3DLayer.BeforeTiles);
-            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState
-                , DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            DrawInsideBatch(spriteBatch, graphicsDevice, Model3DLayer.BeforeTiles);
         }
 
         /// <inheritdoc/>
@@ -316,21 +331,38 @@ namespace InnoVault.Models3D.Runtime
 
         /// <inheritdoc/>
         public override void DrawBeforeInfernoRings(SpriteBatch spriteBatch, GraphicsDevice graphicsDevice, RenderTarget2D screenSwap) {
-            //进入/退出都为 Active
-            if (IsLayerEmpty(Model3DLayer.BeforeInfernoRings)) {
+            DrawInsideBatch(spriteBatch, graphicsDevice, Model3DLayer.BeforeInfernoRings);
+        }
+
+        private void DrawInsideBatch(SpriteBatch spriteBatch, GraphicsDevice graphicsDevice, Model3DLayer layer) {
+            if (IsLayerEmpty(layer)) {
                 return;
             }
+            var state = spriteBatch.Capture();
             spriteBatch.End();
-            DrawLayerInternal(graphicsDevice, Model3DLayer.BeforeInfernoRings);
-            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState
-                , DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            try {
+                DrawLayerInternal(graphicsDevice, layer);
+            } finally {
+                if (state.IsValid) {
+                    spriteBatch.Restart(in state);
+                }
+                else {
+                    spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState
+                        , DepthStencilState.None, Main.Rasterizer, null, BuildScreenViewMatrix());
+                }
+            }
         }
 
         /// <inheritdoc/>
-        public override void EndEntityDraw(SpriteBatch spriteBatch, Main main, GraphicsDevice graphicsDevice, RenderTarget2D screenSwap) {
-            //在所有层绘制结束后，统一清理临时桶（即使某些层没有钩子触发，也保证下一帧从干净状态开始）
+        public override void OnWorldUnload() => FinishFrame();
+
+        //EndEntityDraw 早于 BeforeInfernoRings，只有 Main.OnPostDraw 才能安全清空未处理的提交。
+        internal void FinishFrame() {
             for (int i = 0; i < _transientByLayer.Length; i++) {
                 _transientByLayer[i].Clear();
+            }
+            lock (_persistentLock) {
+                _drawnPersistent.Clear();
             }
         }
 
@@ -344,7 +376,12 @@ namespace InnoVault.Models3D.Runtime
                 return false;
             }
             lock (_persistentLock) {
-                return _persistentByLayer[idx].Count == 0;
+                foreach (var instance in _persistent) {
+                    if (instance.Layer == layer && instance.Visible && !_drawnPersistent.Contains(instance)) {
+                        return false;
+                    }
+                }
+                return true;
             }
         }
 
@@ -352,54 +389,51 @@ namespace InnoVault.Models3D.Runtime
             if (Main.gameMenu) {
                 return;
             }
-            int idx = (int)layer;
-
-            //先取一份持久 + 临时合并的快照，避免持锁绘制
-            int transientCount = _transientByLayer[idx].Count;
-            int persistentCount;
             lock (_persistentLock) {
-                persistentCount = _persistentByLayer[idx].Count;
-            }
-            int total = transientCount + persistentCount;
-            if (total == 0) {
-                return;
-            }
-
-            _opaqueScratch.Clear();
-            _transparentScratch.Clear();
-            lock (_persistentLock) {
-                List<Model3DInstance> persistent = _persistentByLayer[idx];
-                for (int i = 0; i < persistent.Count; i++) {
-                    BucketizeInstance(persistent[i]);
+                foreach (var instance in _persistent) {
+                    if (instance.Layer == layer && instance.Visible && _drawnPersistent.Add(instance)) {
+                        _queue.Add(instance);
+                    }
                 }
             }
-            List<Model3DInstance> transientList = _transientByLayer[idx];
-            for (int i = 0; i < transientList.Count; i++) {
-                BucketizeInstance(transientList[i]);
-            }
-
-            if (_opaqueScratch.Count == 0 && _transparentScratch.Count == 0) {
+            var pending = _transientByLayer[(int)layer];
+            _queue.AddRange(pending);
+            pending.Clear();
+            if (_queue.Count == 0) {
                 return;
             }
-
-            //不透明：仅按 SortKey 升序，深度测试自己解决遮挡
-            _opaqueScratch.Sort(static (a, b) => a.SortKey.CompareTo(b.SortKey));
-            //透明：先按 SortKey 升序，再按 Depth 降序（远的先画，近的覆盖在上）
-            _transparentScratch.Sort(static (a, b) => {
-                int keyCmp = a.SortKey.CompareTo(b.SortKey);
-                if (keyCmp != 0) {
-                    return keyCmp;
+            try {
+                Matrix view = BuildScreenViewMatrix();
+                for (int i = 0; i < _queue.Count; i++) {
+                    var instance = _queue[i];
+                    try {
+                        if (!Prepare(instance) || (instance.CullOffscreen && instance.PreDrawInstance == null
+                            && PreDrawInstance == null && !IsOnScreen(instance, view))) {
+                            _queue[i] = null;
+                        }
+                    } catch (Exception ex) {
+                        _queue[i] = null;
+                        LogDrawError(layer, instance, ex);
+                    }
                 }
-                return b.Depth.CompareTo(a.Depth);
-            });
-
-            if (!EnsureEffect(graphicsDevice)) {
-                return;
+                _queue.RemoveAll(static instance => instance == null);
+                if (_queue.Count > 0 && EnsureRenderTarget(graphicsDevice)) {
+                    RenderLayer(graphicsDevice, layer, view);
+                }
+            } finally {
+                _queue.Clear();
+                foreach (var item in _transparentScratch) {
+                    if (!item.HasOpaque) item.Release();
+                }
+                foreach (var item in _opaqueScratch) {
+                    item.Release();
+                }
+                _opaqueScratch.Clear();
+                _transparentScratch.Clear();
             }
-            if (!EnsureRenderTarget(graphicsDevice)) {
-                return;
-            }
+        }
 
+        private void RenderLayer(GraphicsDevice graphicsDevice, Model3DLayer layer, Matrix view) {
             SavedState saved = SaveState(graphicsDevice);
 
             //Main.screenTarget 这类 DiscardContents 用法的 RT 在解绑后重新绑定时内容会被丢弃
@@ -412,8 +446,6 @@ namespace InnoVault.Models3D.Runtime
                 VaultMod.LoggerError($"[Model3DRenderer:{layer}]"
                     , $"Failed to bind 3D render target on layer {layer}: {ex.Message}");
                 RestoreState(graphicsDevice, saved);
-                _opaqueScratch.Clear();
-                _transparentScratch.Clear();
                 return;
             }
 
@@ -421,50 +453,43 @@ namespace InnoVault.Models3D.Runtime
                 //关键：必须同时清颜色和深度。颜色清成透明，合成时不影响下层；深度清为最远值 1
                 graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.Transparent, 1f, 0);
 
-                Matrix view = Main.GameViewMatrix.TransformationMatrix;
-                Matrix projection = Matrix.CreateOrthographicOffCenter(0f, Main.screenWidth, Main.screenHeight, 0f, -10000f, 10000f);
-
-                //---- Opaque 桶：写深度 + 写颜色，无 blending ----
-                if (_opaqueScratch.Count > 0) {
-                    graphicsDevice.BlendState = BlendState.Opaque;
-                    graphicsDevice.SamplerStates[0] = SamplerState.LinearClamp;
-                    for (int i = 0; i < _opaqueScratch.Count; i++) {
-                        DrawSingle(graphicsDevice, _opaqueScratch[i], view, projection, isTransparent: false);
-                    }
-                }
-
-                //---- Transparent 桶：只读深度，按 back-to-front 顺序 alpha blend ----
-                if (_transparentScratch.Count > 0) {
-                    //使用 NonPremultiplied，让 BasicEffect 输出的直alpha 颜色正确叠加到透明 RT 上
-                    graphicsDevice.BlendState = BlendState.NonPremultiplied;
-                    graphicsDevice.SamplerStates[0] = SamplerState.LinearClamp;
-                    for (int i = 0; i < _transparentScratch.Count; i++) {
-                        DrawSingle(graphicsDevice, _transparentScratch[i], view, projection, isTransparent: true);
-                    }
-                }
+                CollectPasses(graphicsDevice, layer, view, BuildScreenProjection());
+                DrawPass(_opaqueScratch, false);
+                DrawPass(_transparentScratch, true);
             } catch (Exception ex) {
                 VaultMod.LoggerError($"[Model3DRenderer:{layer}]"
                     , $"Failed to draw 3D models on layer {layer}: {ex.Message}");
             } finally {
                 //还原原绑定并铺回备份，保证即使 3D 绘制抛出异常屏幕内容也不丢失
-                scope.Dispose();
-                RestoreState(graphicsDevice, saved);
-                _opaqueScratch.Clear();
-                _transparentScratch.Clear();
+                try {
+                    scope.Dispose();
+                } finally {
+                    RestoreState(graphicsDevice, saved);
+                }
             }
 
-            //RT 已包含本层 3D 内容，未合成回屏；先给订阅者抓 / 自定义后处理的机会
+            CurrentLayerRT = _model3DRT;
+            try {
+                CompositeLayer(layer);
+            } finally {
+                CurrentLayerRT = null;
+                RestoreState(graphicsDevice, saved);
+            }
+        }
+
+        private void CompositeLayer(Model3DLayer layer) {
+            SpriteBatch sb = Main.spriteBatch;
             try {
                 OnLayerRendered?.Invoke(layer, _model3DRT);
             } catch (Exception ex) {
                 VaultMod.LoggerError($"[Model3DRenderer:OnLayerRendered]"
                     , $"OnLayerRendered subscriber threw on layer {layer}: {ex.Message}");
+            } finally {
+                if (sb.IsBegun()) sb.End();
             }
 
             //---- 合成阶段：先尝试 CompositeOverride 整体替换，否则走默认 AlphaBlend quad ----
-            //此时 NonPremultiplied 累积到透明背景的结果，RGB 已天然带 alpha 预乘，故默认合成用 AlphaBlend (premultiplied)
             try {
-                SpriteBatch sb = Main.spriteBatch;
                 bool consumed = false;
                 Model3DCompositeOverride overrideFn = CompositeOverride;
                 if (overrideFn != null) {
@@ -474,6 +499,8 @@ namespace InnoVault.Models3D.Runtime
                         VaultMod.LoggerError($"[Model3DRenderer:CompositeOverride]"
                             , $"CompositeOverride threw on layer {layer}: {ex.Message}");
                         consumed = false;
+                    } finally {
+                        if (sb.IsBegun()) sb.End();
                     }
                 }
                 if (!consumed) {
@@ -488,56 +515,99 @@ namespace InnoVault.Models3D.Runtime
             }
         }
 
-        //把一个实例按透明/不透明分到对应桶。null / 不可见 / 无效模型直接丢弃
-        private void BucketizeInstance(Model3DInstance instance) {
-            if (instance == null || !instance.Visible || instance.Model == null) {
-                return;
+        private static bool Prepare(Model3DInstance instance) {
+            if (instance == null || !instance.Visible || instance.Model?.IsValid != true) {
+                return false;
             }
-            if (!instance.Model.IsValid) {
-                return;
+            instance.PrepareDraw?.Invoke(instance);
+            if (!instance.Visible || instance.Model?.IsValid != true) {
+                return false;
             }
-            if (IsInstanceTransparent(instance)) {
-                _transparentScratch.Add(instance);
+            AnimationPlayer player = instance.Animation;
+            if (player?.Model == instance.Model && instance.Model.IsSkinned) {
+                if (player.UpdateMode == AnimationUpdateMode.Automatic) {
+                    player.Update(ResolveDeltaSeconds(player));
+                }
+                //Completed 回调可能已换播放头；新播放头本帧仅采样。
+                if (instance.Animation is { } active && active.Model == instance.Model) {
+                    active.EnsurePose();
+                }
             }
-            else {
-                _opaqueScratch.Add(instance);
+            return instance.Visible && instance.Model?.IsValid == true;
+        }
+
+        private static bool IsOnScreen(Model3DInstance instance, Matrix view) {
+            if (instance.Model.IsSkinned) {
+                return true;
+            }
+            BoundingBox bounds = instance.Model.Bounds;
+            Matrix matrix = BuildWorldMatrix(instance) * view;
+            Vector3 center = Vector3.Transform((bounds.Min + bounds.Max) * 0.5f, matrix);
+            Vector3 half = (bounds.Max - bounds.Min) * 0.5f;
+            float rx = MathF.Abs(matrix.M11) * half.X + MathF.Abs(matrix.M21) * half.Y + MathF.Abs(matrix.M31) * half.Z;
+            float ry = MathF.Abs(matrix.M12) * half.X + MathF.Abs(matrix.M22) * half.Y + MathF.Abs(matrix.M32) * half.Z;
+            return center.X + rx >= 0f && center.X - rx <= Main.screenWidth
+                && center.Y + ry >= 0f && center.Y - ry <= Main.screenHeight;
+        }
+
+        private static bool IsTransparent(Model3DInstance instance, Model3DMaterial material) {
+            BlendState blend = instance.RenderStateOverride?.Blend ?? material?.RenderStateOverride?.Blend;
+            return instance.ForceTransparent || material?.ForceTransparent == true || instance.Opacity < 1f || instance.Tint.A < 255
+                || material?.Opacity < 1f || (blend != null && blend != BlendState.Opaque);
+        }
+
+        private void CollectPasses(GraphicsDevice gd, Model3DLayer layer, Matrix view, Matrix projection) {
+            for (int i = 0; i < _queue.Count; i++) {
+                Model3DInstance instance = _queue[i];
+                var item = PreparedInstance.Rent();
+                try {
+                    BeginInstance(item, gd, instance, view, projection, layer, false);
+                    item.Order = i;
+                    if (item.HasOpaque) _opaqueScratch.Add(item);
+                    if (item.HasTransparent) _transparentScratch.Add(item);
+                    if (item.Groups.Count == 0) {
+                        EndInstance(item);
+                        item.Release();
+                    }
+                } catch (Exception ex) {
+                    item.Release();
+                    LogDrawError(layer, instance, ex);
+                }
+            }
+            _opaqueScratch.Sort(static (a, b) => CompareDrawOrder(a, b, false));
+            _transparentScratch.Sort(static (a, b) => CompareDrawOrder(a, b, true));
+        }
+
+        private static int CompareDrawOrder(PreparedInstance a, PreparedInstance b, bool transparent) {
+            int cmp = a.Context.Instance.SortKey.CompareTo(b.Context.Instance.SortKey);
+            if (cmp == 0 && transparent) {
+                //标准正交投影下正 Z 更近，透明对象从小 Z 到大 Z 绘制。
+                cmp = a.Context.Instance.Depth.CompareTo(b.Context.Instance.Depth);
+            }
+            return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
+        }
+
+        private static void DrawPass(List<PreparedInstance> items, bool transparent) {
+            foreach (var item in items) {
+                if (item.Failed) continue;
+                try {
+                    DrawGroups(item, transparent, null);
+                } catch (Exception ex) {
+                    item.Failed = true;
+                    LogDrawError(item.Context.Layer, item.Context.Instance, ex);
+                }
+                if (item.Failed || transparent || !item.HasTransparent) {
+                    try {
+                        EndInstance(item);
+                    } catch (Exception ex) {
+                        LogDrawError(item.Context.Layer, item.Context.Instance, ex);
+                    }
+                }
             }
         }
 
-        //实例是否需要走透明桶：实例本身半透明、显式 ForceTransparent、Blend 覆盖为非 Opaque、或任一材质半透明/Blend 覆盖
-        private static bool IsInstanceTransparent(Model3DInstance instance) {
-            if (instance.ForceTransparent) {
-                return true;
-            }
-            if (instance.Opacity < 0.999f) {
-                return true;
-            }
-            if (instance.Tint.A < 255) {
-                return true;
-            }
-            //RenderStateOverride 显式指定的非 Opaque Blend 必须走透明桶，否则会写深度污染后续画面
-            if (instance.RenderStateOverride != null && instance.RenderStateOverride.ForcesTransparentBucket) {
-                return true;
-            }
-            Vault3DModel model = instance.Model;
-            if (model == null) {
-                return false;
-            }
-            IReadOnlyList<Model3DMeshGroup> groups = model.Groups;
-            for (int g = 0; g < groups.Count; g++) {
-                Model3DMaterial mat = groups[g].Material;
-                if (mat == null) {
-                    continue;
-                }
-                if (mat.Opacity < 0.999f) {
-                    return true;
-                }
-                if (mat.RenderStateOverride != null && mat.RenderStateOverride.ForcesTransparentBucket) {
-                    return true;
-                }
-            }
-            return false;
-        }
+        private static void LogDrawError(Model3DLayer layer, Model3DInstance instance, Exception ex) =>
+            VaultMod.LoggerError($"[Model3DRenderer:{layer}:{instance.Model?.Name}]", ex.ToString());
 
         //========================================================================
         // 公开原子 API：可以从任意 RenderHandle / 自定义渲染路径上直接调用
@@ -546,73 +616,122 @@ namespace InnoVault.Models3D.Runtime
 
         /// <summary>
         /// 把当前实例完整画到 <see cref="GraphicsDevice"/> 上，使用三层优先级链解析的 Effect 与 RenderState
-        /// <br/>这是渲染器内部桶分类绘制路径与"开发者自己写 RenderHandle"路径共享的实现入口
-        /// <br/><b>调用约定</b>：<see cref="SpriteBatch"/> 必须处于非 Active 状态；调用方需自行绑定 RT / 保存恢复 GraphicsDevice 状态
+        /// <br/>默认扣除 Terraria 的屏幕偏移。使用独立相机或 UI 坐标时请调用 <see cref="DrawInScene"/>
+        /// <br/>调用约定：<see cref="SpriteBatch"/> 必须处于非 Active 状态；调用方需自行绑定 RT / 保存恢复 GraphicsDevice 状态
         /// </summary>
         /// <param name="graphicsDevice">绘制使用的设备</param>
         /// <param name="instance">要绘制的实例</param>
         /// <param name="view">视图矩阵；可通过 <see cref="BuildScreenViewMatrix"/> 获取标准屏幕视图</param>
         /// <param name="projection">投影矩阵；可通过 <see cref="BuildScreenProjection"/> 获取标准屏幕正交投影</param>
         /// <param name="layer">该实例归属的层（用于上下文，不影响绘制路径）</param>
-        /// <param name="isTransparent">是否按透明桶约定绘制（影响默认 Blend / Depth）</param>
-        /// <param name="effectOverride">显式 Effect 覆盖；非空时绕过实例 / 材质上挂的 Effect 与 Provider 链</param>
+        /// <param name="isTransparent">是否强制所有分组走透明路径；否则按分组自动判断</param>
+        /// <param name="effectOverride">显式 Effect 覆盖；非空时绕过实例与材质的 Effect、Provider 和 ConfigureEffect</param>
         public static void DrawInstance(GraphicsDevice graphicsDevice, Model3DInstance instance
             , Matrix view, Matrix projection, Model3DLayer layer = Model3DLayer.AfterTiles
             , bool isTransparent = false, Effect effectOverride = null) {
-            if (graphicsDevice == null || instance == null || !instance.Visible) {
+            DrawImmediate(graphicsDevice, instance, view, projection, layer, isTransparent, effectOverride, true);
+        }
+
+        /// <summary>
+        /// 在独立相机中即时绘制模型，不减去 Terraria 屏幕偏移。实例的 Position.XY 和 Depth 组成场景 XYZ 坐标。
+        /// <br/>可传正交或透视投影。调用方负责绑定带深度的目标、清屏和恢复设备状态，SpriteBatch 必须已结束。
+        /// <br/>与 DrawInstance 一样保留动画、实例材质和分组回调；传入 Effect 覆盖时自行配置其参数。
+        /// </summary>
+        public static void DrawInScene(GraphicsDevice graphicsDevice, Model3DInstance instance,
+            Matrix view, Matrix projection, Effect effectOverride = null) {
+            DrawImmediate(graphicsDevice, instance, view, projection, instance?.Layer ?? Model3DLayer.AfterTiles,
+                false, effectOverride, false);
+        }
+
+        private static void DrawImmediate(GraphicsDevice graphicsDevice, Model3DInstance instance, Matrix view, Matrix projection,
+            Model3DLayer layer, bool isTransparent, Effect effectOverride, bool useScreenPosition) {
+            if (graphicsDevice == null || !Prepare(instance)) {
                 return;
             }
+            var item = PreparedInstance.Rent();
+            try {
+                BeginInstance(item, graphicsDevice, instance, view, projection, layer, isTransparent, useScreenPosition);
+                try {
+                    if (item.HasOpaque) DrawGroups(item, false, effectOverride);
+                    if (item.HasTransparent) DrawGroups(item, true, effectOverride);
+                } finally {
+                    EndInstance(item);
+                }
+            } finally {
+                item.Release();
+            }
+        }
+
+        private static void BeginInstance(PreparedInstance item, GraphicsDevice graphicsDevice, Model3DInstance instance,
+            Matrix view, Matrix projection, Model3DLayer layer, bool forceTransparent, bool useScreenPosition = true) {
             Vault3DModel model = instance.Model;
-            if (model == null || !model.IsValid) {
-                return;
-            }
-
-            Matrix world = BuildWorldMatrix(instance);
-            Model3DLightingConfig lighting = ResolveLightingForInstance(instance);
+            ResolveLightingForInstance(instance, item.Lighting);
             float time = (float)Main.timeForVisualEffects;
-
-            //驱动动画：渲染线程统一推进时间并采样姿态，调用方一般无需手动调
-            //per-player 追踪上次推进时刻，避免 multi-instance / 同帧多次 Draw 的"互相抢 delta"
-            if (model.IsSkinned && instance.Animation != null) {
-                float deltaSeconds = ResolveDeltaSeconds(instance.Animation);
-                instance.Animation.Update(deltaSeconds);
-                instance.Animation.SamplePose();
+            Matrix world = useScreenPosition ? BuildWorldMatrix(instance) : BuildModelMatrix(instance);
+            if (instance.PreDrawInstance != null || PreDrawInstance != null) {
+                bool anyTransparent = forceTransparent;
+                for (int g = 0; !anyTransparent && g < model.Groups.Count; g++) {
+                    anyTransparent = IsTransparent(instance, instance.GetMaterial(model.Groups[g]));
+                }
+                var before = new Model3DDrawContext(graphicsDevice, instance, model, null, null,
+                    layer, world, view, projection, item.Lighting, anyTransparent, time);
+                instance.PreDrawInstance?.Invoke(in before);
+                PreDrawInstance?.Invoke(in before);
+                //兼容既有 PreDrawInstance 中写 Position / Rotation 的调用者。
+                world = useScreenPosition ? BuildWorldMatrix(instance) : BuildModelMatrix(instance);
             }
-
-            Model3DDrawContext instanceCtx = new Model3DDrawContext(graphicsDevice, instance, model, null, null
-                , layer, world, view, projection, lighting, isTransparent, time);
-
-            instance.PreDrawInstance?.Invoke(in instanceCtx);
-            PreDrawInstance?.Invoke(in instanceCtx);
-
-            //桶级默认状态（DrawInstance 自包含：调用方传 isTransparent 即可决定）
-            BlendState defaultBlend = isTransparent ? BlendState.NonPremultiplied : BlendState.Opaque;
-            DepthStencilState defaultDepth = isTransparent
-                ? (instance.DepthEnabled ? DepthStencilState.DepthRead : DepthStencilState.None)
-                : (instance.DepthEnabled ? DepthStencilState.Default : DepthStencilState.None);
-            RasterizerState defaultRast = instance.CullBackface ? RasterizerState.CullCounterClockwise : RasterizerState.CullNone;
-            SamplerState defaultSampler = SamplerState.LinearClamp;
-
-            for (int g = 0; g < model.Groups.Count; g++) {
+            if (instance.Model != model) {
+                throw new InvalidOperationException("Change Model in PrepareDraw, before animation and lighting are resolved.");
+            }
+            for (int g = 0; instance.Visible && g < model.Groups.Count; g++) {
                 Model3DMeshGroup group = model.Groups[g];
                 if (group == null || group.Vertices.Length == 0 || group.Indices.Length == 0) {
                     continue;
                 }
-                Model3DMaterial material = group.Material;
-                Model3DDrawContext groupCtx = instanceCtx.WithGroup(group, material);
+                Model3DMaterial material = instance.GetMaterial(group);
+                bool transparent = forceTransparent || IsTransparent(instance, material);
+                item.HasTransparent |= transparent;
+                item.HasOpaque |= !transparent;
+                item.Groups.Add((group, material, transparent));
+            }
+            item.Context = new Model3DDrawContext(graphicsDevice, instance, model, null, null,
+                layer, world, view, projection, item.Lighting, item.HasTransparent, time);
+        }
 
-                //渲染状态解析：实例 → 材质 → 桶默认
-                Model3DRenderState.ApplyResolved(graphicsDevice
-                    , instance.RenderStateOverride, material?.RenderStateOverride
-                    , defaultBlend, defaultDepth, defaultRast, defaultSampler);
+        private static void DrawGroups(PreparedInstance item, bool isTransparent, Effect effectOverride) {
+            ref readonly Model3DDrawContext ctx = ref item.Context;
+            GraphicsDevice graphicsDevice = ctx.GraphicsDevice;
+            Model3DInstance instance = ctx.Instance;
+            DepthStencilState defaultDepth = !instance.DepthEnabled ? DepthStencilState.None
+                : isTransparent ? DepthStencilState.DepthRead : DepthStencilState.Default;
+            RasterizerState defaultRast = instance.CullBackface ? RasterizerState.CullCounterClockwise : RasterizerState.CullNone;
 
-                //Effect 解析：显式覆盖 > 实例 Effect > 实例 Provider > 材质 Effect > 材质 Provider > 默认 BasicEffect
-                Effect effect = effectOverride
-                    ?? instance.Effect
-                    ?? instance.EffectProvider?.Resolve(in groupCtx)
-                    ?? material?.Effect
-                    ?? material?.EffectProvider?.Resolve(in groupCtx);
+            foreach (var (group, material, transparent) in item.Groups) {
+                if (transparent != isTransparent) {
+                    continue;
+                }
+                var groupCtx = new Model3DDrawContext(graphicsDevice, instance, ctx.Model, group, material,
+                    ctx.Layer, ctx.World, ctx.View, ctx.Projection, ctx.Lighting, transparent, ctx.Time);
+                IModel3DEffectProvider provider = null;
+                Effect effect = effectOverride ?? instance.Effect;
+                if (effect == null && instance.EffectProvider != null) {
+                    provider = instance.EffectProvider;
+                    effect = provider.Resolve(in groupCtx);
+                    if (effect == null) {
+                        provider = null;
+                    }
+                }
+                effect ??= material?.Effect;
+                if (effect == null && material?.EffectProvider != null) {
+                    provider = material.EffectProvider;
+                    effect = provider.Resolve(in groupCtx);
+                }
 
+                //BasicEffect 输出预乘颜色。自定义 Effect 保留直通道的默认混合约定，可由状态覆盖。
+                BlendState blend = !transparent ? BlendState.Opaque
+                    : effect == null || effect is BasicEffect ? BlendState.AlphaBlend : StraightAlpha;
+                Model3DRenderState.ApplyResolved(graphicsDevice, instance.RenderStateOverride, material?.RenderStateOverride,
+                    blend, defaultDepth, defaultRast, SamplerState.LinearClamp);
                 if (effect == null) {
                     //默认 BasicEffect 路径
                     BasicEffect basic = GetOrCreateDefaultEffect(graphicsDevice);
@@ -620,21 +739,22 @@ namespace InnoVault.Models3D.Runtime
                         continue;
                     }
                     effect = basic;
-                    ConfigureBasicEffectFor(basic, instance, material, world, view, projection, lighting);
+                    ConfigureBasicEffectFor(basic, instance, material, ctx.World, ctx.View, ctx.Projection, ctx.Lighting);
                 }
                 else {
                     //自定义 Effect 路径：渲染器不写光照/Tint/Texture（不知道 shader 参数名），由 Provider/Configure 负责
                     //但矩阵是 3D 绘制的通用前置条件，如果 Effect 实现了 IEffectMatrices 就帮忙写一遍以减少样板代码
                     //Provider/Configure 之后仍然可以覆盖这些矩阵
                     if (effect is IEffectMatrices m) {
-                        m.World = world;
-                        m.View = view;
-                        m.Projection = projection;
+                        m.World = ctx.World;
+                        m.View = ctx.View;
+                        m.Projection = ctx.Projection;
                     }
-                    instance.EffectProvider?.Configure(in groupCtx, effect);
-                    material?.EffectProvider?.Configure(in groupCtx, effect);
-                    instance.ConfigureEffect?.Invoke(in groupCtx, effect);
-                    material?.ConfigureEffect?.Invoke(in groupCtx, effect);
+                    if (effectOverride == null) {
+                        provider?.Configure(in groupCtx, effect);
+                        instance.ConfigureEffect?.Invoke(in groupCtx, effect);
+                        material?.ConfigureEffect?.Invoke(in groupCtx, effect);
+                    }
                 }
 
                 instance.PreDrawGroup?.Invoke(in groupCtx);
@@ -648,9 +768,11 @@ namespace InnoVault.Models3D.Runtime
                 instance.PostDrawGroup?.Invoke(in groupCtx);
                 PostDrawGroup?.Invoke(in groupCtx);
             }
+        }
 
-            PostDrawInstance?.Invoke(in instanceCtx);
-            instance.PostDrawInstance?.Invoke(in instanceCtx);
+        private static void EndInstance(PreparedInstance item) {
+            PostDrawInstance?.Invoke(in item.Context);
+            item.Context.Instance.PostDrawInstance?.Invoke(in item.Context);
         }
 
         /// <summary>
@@ -712,14 +834,19 @@ namespace InnoVault.Models3D.Runtime
             if (instance == null) {
                 return Matrix.Identity;
             }
-            Vector3 worldOffset = new Vector3(
-                instance.Position.X - Main.screenPosition.X,
-                instance.Position.Y - Main.screenPosition.Y,
-                instance.Depth);
+            return BuildModelMatrix(instance, instance.Position - Main.screenPosition);
+        }
+
+        /// <summary>从模型源空间到 Terraria 世界空间的矩阵，不扣除屏幕偏移。可用于挂点及自定义相机。</summary>
+        public static Matrix BuildModelMatrix(Model3DInstance instance) =>
+            instance == null ? Matrix.Identity : BuildModelMatrix(instance, instance.Position);
+
+        private static Matrix BuildModelMatrix(Model3DInstance instance, Vector2 position) {
+            Vector3 worldOffset = new Vector3(position, instance.Depth);
             Vault3DModel model = instance.Model;
             Vector3 pivot = model?.Pivot ?? Vector3.Zero;
-            //RootTransform 在最内层左乘进 World：先把模型从源空间（如 glTF 蒙皮空间）抬到"轴/缩放都已应用"的中间空间，
-            //再做 pivot 平移、实例缩放/旋转、最后屏幕偏移。非蒙皮模型 RootTransform 是 Identity，行为完全等价旧路径
+            //RootTransform 在最内层左乘进 World：先将模型从源空间（如 glTF 蒙皮空间）转换到已应用轴向与缩放的中间空间，
+            //再做 pivot 平移、实例缩放/旋转、最后屏幕偏移（非蒙皮模型 RootTransform 为 Identity）
             Matrix rootTransform = model?.RootTransform ?? Matrix.Identity;
             return rootTransform
                 * Matrix.CreateTranslation(-pivot)
@@ -739,7 +866,7 @@ namespace InnoVault.Models3D.Runtime
                 return group.Vertices;
             }
             AnimationPlayer player = instance.Animation;
-            if (player == null) {
+            if (player == null || player.Model != instance.Model) {
                 //实例没有播放头：退回 bind pose（视觉上等同绑定姿态）
                 return group.BindVertices;
             }
@@ -747,16 +874,11 @@ namespace InnoVault.Models3D.Runtime
             if (palette == null) {
                 return group.BindVertices;
             }
-            VertexPositionNormalTexture[] dst = instance.SkinScratch.GetOrCreateGroupBuffer(group);
-            if (dst == null) {
-                return group.BindVertices;
-            }
-            SkinningPalette.ApplyToVertices(group, palette, dst);
-            return dst;
+            return instance.SkinScratch.Resolve(group, palette, player.PoseVersion);
         }
 
         //渲染线程的 delta time：用 Main.gameTimeCache.TotalGameTime 的差值（单调递增、稳定可靠）
-        //不用 ElapsedGameTime —— 实测在 Draw 阶段它经常是几微秒级别的脏值，会让动画几乎不前进
+        //不用 ElapsedGameTime：在 Draw 阶段它经常是几微秒级别的脏值，会让动画几乎不前进
         //per-player 追踪：同一 player 同帧被 Draw 多次时第二次起返回 0；不同 player 各自独立计算
         //首帧 / 长卡顿 / Main.gameTimeCache 不可用时回退到 1/60 秒固定步长
         private static float ResolveDeltaSeconds(Animation.AnimationPlayer player) {
@@ -767,7 +889,7 @@ namespace InnoVault.Models3D.Runtime
             }
             double total = gt.TotalGameTime.TotalSeconds;
             double last = player.LastDriverTotalSeconds;
-            //首次调用：仅记录时刻，下一帧才开始推进，避免把"加载阶段累积的虚假大 delta"灌进动画
+            //首次调用：仅记录时刻，下一帧才开始推进，避免将加载阶段累积的超大时间差传入动画
             if (last < 0.0) {
                 player.LastDriverTotalSeconds = total;
                 return FixedFallback;
@@ -778,7 +900,7 @@ namespace InnoVault.Models3D.Runtime
                 return 0f;
             }
             player.LastDriverTotalSeconds = total;
-            //长时间停留在加载界面 / 切换世界后单帧巨大跳变 → 兜底，避免一帧跨过整段动画
+            //长时间停留在加载界面 / 切换世界后出现超大时间差时回退固定步长，避免一帧跨过整段动画
             if (delta > 1.0) {
                 return FixedFallback;
             }
@@ -818,19 +940,6 @@ namespace InnoVault.Models3D.Runtime
         // 内部：默认 BasicEffect 路径的参数填写
         //========================================================================
 
-        //内部桶绘制路径调用入口；现在等价于直接调用公开静态 DrawInstance
-        private void DrawSingle(GraphicsDevice graphicsDevice, Model3DInstance instance, Matrix view, Matrix projection, bool isTransparent) {
-            DrawInstance(graphicsDevice, instance, view, projection, GetInstanceLayer(instance), isTransparent);
-        }
-
-        //尝试反向找出实例所在层（便于上下文回填）；找不到时回落到默认层
-        private Model3DLayer GetInstanceLayer(Model3DInstance instance) {
-            if (instance != null) {
-                return instance.Layer;
-            }
-            return Model3DLayer.AfterTiles;
-        }
-
         //内部静态：拿到（必要时构造）默认 BasicEffect
         private static BasicEffect GetOrCreateDefaultEffect(GraphicsDevice graphicsDevice) {
             Model3DRenderer self = Instance;
@@ -843,17 +952,9 @@ namespace InnoVault.Models3D.Runtime
             return self._effect;
         }
 
-        //解析光照配置到静态 scratch 并触发订阅者
-        private static Model3DLightingConfig ResolveLightingForInstance(Model3DInstance instance) {
-            Model3DLightingConfig source = instance.LightingOverride ?? GlobalLighting;
-            if (source != null) {
-                source.CopyTo(_scratchLighting);
-            }
-            else {
-                Model3DLightingConfig.CreateDefault().CopyTo(_scratchLighting);
-            }
-            ResolveLighting?.Invoke(instance, _scratchLighting);
-            return _scratchLighting;
+        private static void ResolveLightingForInstance(Model3DInstance instance, Model3DLightingConfig lighting) {
+            (instance.LightingOverride ?? GlobalLighting ?? Model3DLightingConfig.CreateDefault()).CopyTo(lighting);
+            ResolveLighting?.Invoke(instance, lighting);
         }
 
         //按当前默认 BasicEffect 路径填入材质 / Tint / 光照 / 矩阵参数
@@ -888,6 +989,7 @@ namespace InnoVault.Models3D.Runtime
             }
             else {
                 effect.LightingEnabled = false;
+                effect.EmissiveColor = Vector3.Zero;
             }
         }
 
@@ -918,6 +1020,9 @@ namespace InnoVault.Models3D.Runtime
             }
             _effect = null;
             _effectInitFailed = false;
+            _straightAlpha?.Dispose();
+            _straightAlpha = null;
+            _pool.Clear();
         }
 
         /// <summary>
@@ -991,6 +1096,8 @@ namespace InnoVault.Models3D.Runtime
                 Depth = gd.DepthStencilState,
                 Rasterizer = gd.RasterizerState,
                 Sampler0 = gd.SamplerStates[0],
+                Viewport = gd.Viewport,
+                Scissor = gd.ScissorRectangle,
             };
         }
 
@@ -999,6 +1106,8 @@ namespace InnoVault.Models3D.Runtime
             if (saved.Depth != null) gd.DepthStencilState = saved.Depth;
             if (saved.Rasterizer != null) gd.RasterizerState = saved.Rasterizer;
             if (saved.Sampler0 != null) gd.SamplerStates[0] = saved.Sampler0;
+            gd.Viewport = saved.Viewport;
+            gd.ScissorRectangle = saved.Scissor;
         }
 
         private static void ApplyDirLight(DirectionalLight slot, Model3DDirectionalLight src) {

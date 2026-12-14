@@ -8,10 +8,10 @@ using System.Collections.Generic;
 namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
-    /// 一副骨架的运行时实例：每个实体（NPC / 图鉴演员 / 弹幕）各持一份
-    /// <br/>每帧流程：<see cref="SetRoot"/>（已同步的根位姿）→ 消费方写求解器目标 → <see cref="Step"/>
-    /// （关键帧层 → 静息传播 → 各求解器按序求解并重传播子树）→ 读骨骼位姿做判定 / 交 <see cref="Rig2DRenderer"/> 绘制
-    /// <br/>联机契约：实例是纯本地表现量，不发包；只消费已同步输入，同输入各端同输出
+    /// 2D 骨架的运行时实例：每个实体（NPC、弹幕、舞台预览等）各持一份
+    /// <br/>每帧流程：<see cref="SetRoot"/>（传入已同步的根位姿）→ 调用方写入求解器目标 → <see cref="Step"/>
+    /// （关键帧层 → 静息传播 → 各求解器按序求解并重传播子树）→ 读取骨骼位姿做判定或交 <see cref="Rig2DRenderer"/> 绘制
+    /// <br/>联机说明：实例属于纯本地表现状态，不发送网络包；只读取已同步输入，相同输入在各端产出相同结果
     /// </summary>
     public sealed class Rig2DInstance
     {
@@ -52,16 +52,16 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public Rig2DClipPlayer Animation { get; }
         /// <summary>
-        /// 通道值（定义里有 <c>channels</c> 时非空表）：消费方与动画层写这里，<see cref="Step"/> 按绑定落到骨骼 / 求解器 / 件 / 带 / 根
+        /// 通道值（定义包含 <c>channels</c> 时非空）：调用方与动画层写入这里，<see cref="Step"/> 按绑定同步到骨骼、求解器、贴图件、带状件、网格件或根变换
         /// </summary>
         public Rig2DChannels Channels { get; }
         /// <summary>
-        /// 分层动画机（底姿 → 招式 / 姿态层 → 交叉淡化 → 通道）；建第一层时自动启用
+        /// 分层动画机（底姿 → 招式 / 姿态层 → 交叉淡化 → 通道）；创建第一层时自动启用
         /// </summary>
         public Rig2DAnimator Animator { get; }
         /// <summary>
-        /// 通道空间 <see cref="Channel2DSpace.Anchor"/> 的原点（世界）：角色脚下地面点一类「世界里钉住、骨架跟着走」的点。
-        /// 未设置时回落 <see cref="RootPosition"/>；根位置本身绑在锚点空间上时必须先设置（否则按世界原点算，免得根追着自己漂）
+        /// 通道空间 <see cref="Channel2DSpace.Anchor"/> 的世界原点（例如脚下地面参考点）。
+        /// 未设置时回落为 <see cref="RootPosition"/>；若根位置本身绑定在锚点空间上须先显式设置，否则按世界原点计算以防根位置自引用漂移
         /// </summary>
         public Vector2 Anchor {
             get => hasAnchor ? anchor : RootPosition;
@@ -76,36 +76,36 @@ namespace InnoVault.Rigs2D.Runtime
         public bool HasAnchor => hasAnchor;
 
         /// <summary>
-        /// 角色系转角（弧度，屏幕顺时针为正；缺省 0 = 与旧行为逐位一致）：整副作者姿态绕锚点的刚性转角。
-        /// 锚点 / 根 / 骨骼空间里不随骨转的通道偏移、通道驱动的根朝向都叠上它，朝向系的角量（持械角、趾角、体态前倾、按角换帧）按它换算，
-        /// 于是被踹飞、翻滚、躺地时整个角色能转过去而脚目标、握点跟着转；世界空间的量（重力向的柔性链、世界参考方向）不受影响。
-        /// 消费方直接写根朝向时要自己把它加进去。整身刚体（<see cref="Physics.Rig2DBody"/>）每帧写它
+        /// 角色系转角（弧度，屏幕顺时针为正，默认 0）：整副姿态绕锚点的刚性转角。
+        /// 锚点 / 根 / 骨骼空间中不随骨转的通道偏移及通道驱动的根朝向都会叠加此角度，朝向系角量（持械角、趾角、体态前倾、按角换帧）也会据此换算，
+        /// 使角色在击飞、翻滚或平躺旋转时脚目标与握点随之转动，而世界空间量（重力方向的柔性链、世界参考方向）不受影响。
+        /// 若调用方直接写入根朝向需自行叠加该角；整身刚体（<see cref="Physics.Rig2DBody"/>）会每帧更新此属性
         /// </summary>
         public float FrameRotation { get; set; }
 
         /// <summary>
-        /// 骨架级受击反应层：一记冲量按力臂分到骨链上（加性弹簧），顿帧时攒着、放开时弹出来
+        /// 骨架级受击反应层：按衰减推力场将冲量分配到骨链与肢体末端（阻尼弹簧叠加），顿帧期间仅累积速度、恢复推进后释放
         /// </summary>
         public Physics.Rig2DReactions Reactions { get; }
 
         /// <summary>
-        /// 挂在这副骨架上的整身刚体（<see cref="Physics.Rig2DBody"/> 构造时登记；调试叠层据此画刚体）
+        /// 挂载在这副骨架上的整身刚体（<see cref="Physics.Rig2DBody"/> 构造时自动登记，调试叠层据此绘制刚体）
         /// </summary>
         public Physics.Rig2DBody Body { get; internal set; }
 
         /// <summary>
-        /// 调试叠层用的显示变换（骨架空间 → 世界）：骨架在画布空间里求解、合成时才落到世界的消费方（锚点钉位 RT）挂上它，
-        /// <c>/vaultdebug</c> 叠层就能把骨线画在屏幕上合成后的位置；<see langword="null"/> = 骨架空间即世界
+        /// 调试叠层用的显示变换（骨架空间 → 世界）：骨架在画布空间求解、合成阶段才映射到世界的调用方可设置此委托，
+        /// 使 <c>/vaultdebug</c> 叠层将骨线绘制在合成后的屏幕位置；<see langword="null"/> 表示骨架空间即世界空间
         /// </summary>
         public Func<Vector2, Vector2> DebugTransform { get; set; }
 
         /// <summary>
-        /// 次级运动（<see cref="Rig2DSolver.IsSecondary"/> 的柔性链）的时间倍率：正常帧步长 = dt × 倍率
+        /// 次级运动（<see cref="Rig2DSolver.IsSecondary"/> 的柔性链）的时间倍率：正常帧步长为 dt × 倍率
         /// </summary>
         public float SecondaryTimeScale { get; set; } = 1f;
         /// <summary>
         /// 顿帧时（<c>Step(0)</c>，本体定格）柔性链继续推进的速率（帧 / 帧，再乘 <see cref="SecondaryTimeScale"/>）：
-        /// 0 = 跟着定格；0.2 一类 = 刀停住了，发尾与披帛还在慢慢飘
+        /// 0 表示同步静止；小于 1 的正值（如 0.2）可在本体定格期间让尾羽或衣带等柔性链继续缓慢摆动
         /// </summary>
         public float HoldSecondaryRate { get; set; }
 
@@ -122,7 +122,7 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public float Time { get; set; }
         /// <summary>
-        /// 骨架级镜像（朝向翻转）：沿根朝向轴反射整副骨架——每根继承旋转的骨骼其局部偏移的侧向分量与局部旋转取反，
+        /// 骨架级镜像（朝向翻转）：沿根朝向轴反射整副骨架，每根继承旋转的骨骼其局部偏移的侧向分量与局部旋转取反，
         /// 全部贴图件沿骨轴镜像，求解器的局部极性参数（肘向 / 卷向 / 弓向）跟着翻；
         /// <c>InheritRotation = false</c> 的世界绝对角骨骼不受影响（重力向的骨骼翻身后仍朝下）
         /// <br/>侧视生物的惯例：<c>SetRoot(pos, dir &gt; 0 ? rot : rot + π)</c> 再 <c>Mirrored = dir &lt; 0</c>。
@@ -330,7 +330,7 @@ namespace InnoVault.Rigs2D.Runtime
                     Solvers[i]?.PostBind();
                 }
                 for (int i = 0; i < Pieces.Length; i++) {
-                    //层序键跟着新定义走，其余运行时状态是消费方逐帧写的，保留
+                    //层序键随新定义更新，其余运行时状态由调用方逐帧写入并予以保留
                     Pieces[i].SortKey = def.Pieces[i].Layer;
                 }
                 for (int i = 0; i < Ribbons.Length; i++) {
@@ -354,12 +354,12 @@ namespace InnoVault.Rigs2D.Runtime
         /// 声明式句柄绑定：把 <paramref name="target"/> 上标了 <see cref="Rig2DBoneAttribute"/> /
         /// <see cref="Rig2DPieceAttribute"/> / <see cref="Rig2DSolverAttribute"/> 的实例成员按名填好，
         /// 之后每次热重载重绑（<see cref="Step"/> 内发现定义版本变化）自动重填
-        /// <br/>全部命中且定义有效时 <see cref="Bound"/> 为真并回调 <paramref name="onBound"/>——一次性配置
-        /// （求解器开关、事件回调、贴图覆写）放在回调里，重绑后会再跑一遍
-        /// <br/>缺名 / 类型不符不抛：下标写 <c>-1</c>、引用写 <see langword="null"/>，<see cref="Bound"/> 为假，
+        /// <br/>全部命中且定义有效时 <see cref="Bound"/> 为真并回调 <paramref name="onBound"/>；一次性配置
+        /// （求解器开关、事件回调、贴图覆写）放在回调中，重绑后会自动重跑
+        /// <br/>缺名或类型不符不抛异常：下标写 <c>-1</c>、引用写 <see langword="null"/>，<see cref="Bound"/> 为假，
         /// 问题汇总进 <see cref="BindErrors"/> 并合并记一条日志；定义为空（资产未加载）时静默为假
         /// </summary>
-        /// <param name="target">持有标记成员的对象（通常就是消费方自己）</param>
+        /// <param name="target">持有标记成员的对象（通常为调用方自身）</param>
         /// <param name="onBound">每次成功绑定后的回调</param>
         /// <returns>本次是否全部就位</returns>
         public bool Bind(object target, Action<Rig2DInstance> onBound = null) {
@@ -585,7 +585,7 @@ namespace InnoVault.Rigs2D.Runtime
 
         /// <summary>
         /// 直接给某骨骼写世界位姿（本帧不再被静息传播覆盖），并立即重传播其子树
-        /// <br/>用于消费方自己算的世界量（例如平滑后的螯体朝向）；每帧要写就每帧写，标记在 <see cref="Step"/> 末清除
+        /// <br/>用于调用方自行计算的世界位姿（例如平滑后的局部部件朝向）；每帧需要覆盖时需每帧调用，标记在 <see cref="Step"/> 末尾清除
         /// </summary>
         public void SetBoneWorld(int bone, Vector2 pos, float dir) {
             ref Bone2D b = ref Bones[bone];
@@ -608,8 +608,8 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 用两点直接给某骨骼写世界位姿：近端钉在 <paramref name="from"/>、尖端指向 <paramref name="to"/>，长度取两点距离
-        /// （消费方在 <see cref="Step"/> 之后铺放脚掌 / 爪尖一类末端骨的常用写法）
+        /// 用两点直接给骨骼写入世界位姿：近端位于 <paramref name="from"/>、尖端指向 <paramref name="to"/>，长度取两点距离
+        /// （常用于调用方在 <see cref="Step"/> 之后摆正脚掌或末端骨骼）
         /// <br/>两点重合时保持当前轴向，长度写 0；<paramref name="keepRestLength"/> 为真时长度改取静息长（只借方向，不拉伸）
         /// <br/><paramref name="syncLocal"/> 为真时把算出的轴向同步进局部静息旋转覆写（世界绝对角骨骼写世界角，继承旋转的骨骼写相对父骨骼的差角），
         /// 这样下一次硬重建 / 传播时该骨不会退回定义角
@@ -695,8 +695,8 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         /// <param name="dt">帧步长（60fps 基准，1 = 一帧）</param>
         public void Step(float dt = 1f) {
-            //版本检查必须先于空定义判定：资产首次加载失败（JSON 错 / 源文件后来才落盘）后创建的实例定义为空，
-            //热重载修好文件时也要能在这里换上新定义，否则空实例永远不会重绑
+            //版本检查必须先于空定义判定：资产首次加载失败（JSON 错误或源文件稍后保存）后创建的实例定义为空，
+            //热重载修复文件时仍需在此重绑新定义，否则空实例永远无法恢复
             if (Asset != null && Asset.Version != boundVersion) {
                 Rebind(Asset.Definition, Asset.Version);
             }
@@ -711,7 +711,7 @@ namespace InnoVault.Rigs2D.Runtime
             Animation.Apply();
             ApplyChannelBindings();
             RefreshSolverDriven();
-            //受击弹簧推进（顿帧 dt = 0 时只攒不走）并写出逐骨附加角与肢体目标偏移
+            //推进受击弹簧（顿帧 dt = 0 时仅累积冲量而不推进回弹），并写出逐骨附加角与肢体目标偏移
             Reactions.Advance(dt);
 
             //镜像切换：先让求解器清掉带极性的迟滞量，再按需整副硬重建
@@ -981,7 +981,7 @@ namespace InnoVault.Rigs2D.Runtime
             }
             else {
                 d = new Vector2(local.X * MirrorSign, local.Y);
-                //不随骨转的偏移活在角色系里：角色整身转过去时跟着转
+                //不随骨转的偏移位于角色坐标系，随角色系转角同步旋转
                 if (FrameRotation != 0f) {
                     float cos = MathF.Cos(FrameRotation);
                     float sin = MathF.Sin(FrameRotation);

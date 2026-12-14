@@ -78,14 +78,14 @@ namespace InnoVault.Narrative.Styling
         /// <summary>选择记录前缀标记</summary>
         public virtual string ChoiceMarker => "› ";
 
-        /// <summary>面板着色器样式（中性阴影圆角），消费者可重写以微调质感</summary>
+        /// <summary>面板着色器样式（中性阴影圆角），子类可重写以微调质感</summary>
         protected virtual SoftPanelStyle PanelStyle => SoftPanelStyle.Default;
 
-        /// <summary>标题文案，消费者可重写以接入本地化</summary>
+        /// <summary>标题文案，子类可重写以接入本地化</summary>
         public virtual string ResolveTitle() => "Backlog";
-        /// <summary>关闭提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>关闭提示文案，子类可重写以接入本地化</summary>
         public virtual string ResolveCloseHint() => "Esc / Click outside to close";
-        /// <summary>空历史提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>空历史提示文案，子类可重写以接入本地化</summary>
         public virtual string ResolveEmptyHint() => "No dialogue history yet.";
 
         /// <summary>每帧更新皮肤状态，默认无状态</summary>
@@ -93,7 +93,7 @@ namespace InnoVault.Narrative.Styling
         /// <summary>样式切换或重新打开时重置皮肤状态</summary>
         public virtual void Reset() { }
 
-        /// <summary>计算本帧布局。复杂 consumer 可重写以完全接管</summary>
+        /// <summary>计算本帧布局，子类可重写以完全接管</summary>
         public virtual void Layout(BacklogLayoutInput input, BacklogLayoutContext context) {
             context.Font = input.Font;
             context.GlobalTimer = input.GlobalTimer;

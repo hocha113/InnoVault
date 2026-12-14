@@ -7,15 +7,15 @@ using Terraria;
 namespace InnoVault.Combat
 {
     /// <summary>
-    /// 攻击体积登记表：攻击方公开、受击方查询。每个体积带过期帧（缺省公开后 2 个游戏帧内有效），过期自动剔除
-    /// <br/>纯本端数据，不联机同步（各端由同步的状态自己算出同一份体积）；卸世界清空
+    /// 攻击体积登记表：供攻击方每帧发布、受击方查询。每个体积带有过期帧（默认发布后 2 个游戏帧内有效），过期或所属实体失效时自动清理
+    /// <br/>纯本地状态，不进行网络同步（各端依据同步状态各自计算相同的体积）；世界卸载时清空
     /// </summary>
     public static class AttackVolumes
     {
         private static readonly List<AttackVolume> live = [];
 
         /// <summary>
-        /// 公开（或续期）一个体积
+        /// 发布（或续期）一个攻击体积
         /// </summary>
         public static void Publish(AttackVolume volume, int lifeFrames = 2) {
             if (volume == null) {
@@ -75,8 +75,8 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 用一组受击胶囊查询：把与之接触、且会打 <paramref name="team"/> 的体积逐个放进 <paramref name="results"/>（每个体积一条，取最深接触），返回条数。
-        /// <paramref name="exclude"/> 是受击方自己（不被自己的体积打）。一招只结算一次交给 <see cref="AttackHitMemory"/>
+        /// 使用受击胶囊组查询所有接触到且目标阵营包含 <paramref name="team"/> 的攻击体积，将结果（每个体积取最深接触）写入 <paramref name="results"/> 并返回命中数。
+        /// <paramref name="exclude"/> 用于排除自身发布的体积；同一招的去重由 <see cref="AttackHitMemory"/> 处理
         /// </summary>
         public static int Query(ReadOnlySpan<Rig2DCapsule> victim, AttackTeam team, List<AttackHit> results, Entity exclude = null) {
             Prune();
@@ -122,8 +122,8 @@ namespace InnoVault.Combat
     }
 
     /// <summary>
-    /// 受击方的"这一招打过我了"记忆：按 (攻击者, 槽位, 攻击 id) 去重，一招多帧接触只结算一次；条目超过 <see cref="Lifetime"/> 帧自动忘掉。
-    /// 每个受击方各持一份（玩家的放在 ModPlayer 里，NPC 的放在自己的 AI 状态里）
+    /// 受击去重记录：按 (攻击者, 槽位, 攻击 ID) 避免同一招在多帧接触中重复结算，记录超过 <see cref="Lifetime"/> 帧后自动过期。
+    /// 每个受击方各自持有实例（玩家放在 ModPlayer 中，NPC 放在自身 AI 状态中）
     /// </summary>
     public sealed class AttackHitMemory
     {
@@ -133,7 +133,7 @@ namespace InnoVault.Combat
         public int Lifetime { get; set; } = 600;
 
         /// <summary>
-        /// 第一次见到这一招返回 <see langword="true"/> 并记下；之后同一招返回 <see langword="false"/>
+        /// 首次遇到该攻击 ID 时记录并返回 <see langword="true"/>，后续同招返回 <see langword="false"/>
         /// </summary>
         public bool TryConsume(AttackVolume volume) {
             if (volume == null) {
@@ -161,7 +161,7 @@ namespace InnoVault.Combat
         public bool TryConsume(in AttackHit hit) => TryConsume(hit.Volume);
 
         /// <summary>
-        /// 全部忘掉
+        /// 清空全部命中记录
         /// </summary>
         public void Clear() => entries.Clear();
     }

@@ -7,9 +7,9 @@ namespace InnoVault.Rigs2D.Animation
 {
     /// <summary>
     /// 关键帧播放头：把片段采样结果写成实例的局部覆写（旋转 / 偏移 / 骨长），随后由静息传播与求解器接手
-    /// <br/>支持单轨播放、停止淡出与两段之间的交叉淡入淡出；逐骨权重掩码可把关键帧只作用在部分骨骼上，
+    /// <br/>支持单轨播放、停止淡出与两段之间的交叉淡入淡出；逐骨权重掩码可将关键帧仅作用在部分骨骼上，
     /// 其余骨骼继续由程序化求解器驱动
-    /// <br/>由 <see cref="Rig2DInstance.Step"/> 自动推进与应用，消费方只需 <see cref="Play(string, float)"/> / <see cref="Stop"/>
+    /// <br/>由 <see cref="Rig2DInstance.Step"/> 自动推进与应用，调用方只需调用 <see cref="Play(string, float)"/> 与 <see cref="Stop"/>
     /// </summary>
     public sealed class Rig2DClipPlayer
     {
@@ -21,7 +21,7 @@ namespace InnoVault.Rigs2D.Animation
         private float fadeT = 1f;
         private float fadeLen;
         private float[] boneWeight = [];
-        /// <summary>上一帧本播放头写过的覆写通道（位：1 旋转 2 偏移 4 骨长），下一帧只清这些通道，消费方在同一骨上的其他覆写不受牵连</summary>
+        /// <summary>上一帧本播放头写过的覆写通道（位：1 旋转 2 偏移 4 骨长），下一帧仅清这些通道，避免影响调用方在同一骨骼上的其他覆写</summary>
         private byte[] touchedMask = [];
         private float[] scratchRot = [];
         private Vector2[] scratchOff = [];
@@ -192,8 +192,8 @@ namespace InnoVault.Rigs2D.Animation
         //掩码位：1 旋转 2 偏移 4 骨长
         internal void Apply() {
             EnsureArrays();
-            //先把上一帧写过的覆写按通道清掉，本帧没有采样到的骨骼回到定义值；
-            //只清本播放头写过的通道——消费方用 SetBoneLocalOffset 一类写在同一骨上的覆写不能被 clip 顺手抹掉
+            //先清除上一帧写过的覆写通道，使本帧未采样到的骨骼恢复定义值
+            //仅清除本播放头写过的通道，避免误清调用方通过 SetBoneLocalOffset 等写入的覆写
             for (int b = 0; b < touchedMask.Length; b++) {
                 byte m = touchedMask[b];
                 if (m == 0) {

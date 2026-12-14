@@ -8,63 +8,62 @@ using Terraria.ModLoader;
 namespace InnoVault.Combat
 {
     /// <summary>
-    /// 一次富受击事件：原版 <c>StrikeNPC</c> 只带伤害和一个标量击退，这里带齐冲量、接触点、反应码、顿帧、攻击 id
+    /// 扩展受击事件：除原版 <c>StrikeNPC</c> 的伤害与标量击退外，额外携带冲量向量、接触点、反应码、顿帧与攻击 ID
     /// </summary>
     public struct HitEvent
     {
-        /// <summary>攻击方玩家（服务端按真实发送者改写）</summary>
+        /// <summary>攻击方玩家（服务端会按实际发送者覆盖）</summary>
         public int Attacker;
         /// <summary>目标 NPC 下标</summary>
         public int Target;
-        /// <summary>目标 NPC 类型（下标不是身份，两端对类型）</summary>
+        /// <summary>目标 NPC 类型（用于与下标配合校验实体一致性）</summary>
         public int TargetType;
-        /// <summary>攻击 id（同一招只处理一次时用）</summary>
+        /// <summary>攻击 ID（用于同一招去重）</summary>
         public int AttackId;
-        /// <summary>接触点（世界）</summary>
+        /// <summary>接触点（世界坐标）</summary>
         public Vector2 Contact;
-        /// <summary>冲量（世界，像素 / 帧）</summary>
+        /// <summary>冲量（世界坐标，像素 / 帧）</summary>
         public Vector2 Impulse;
         /// <summary>反应码（见 <see cref="AttackReaction"/>）</summary>
         public int Reaction;
-        /// <summary>伤害（仅供参考：真正的伤害走原版 <c>StrikeNPC</c> / <c>ApplyDamageToNPC</c>，照常同步）</summary>
+        /// <summary>伤害（仅供参考：实际伤害结算与同步仍走原版 <c>StrikeNPC</c> / <c>ApplyDamageToNPC</c>）</summary>
         public int Damage;
         /// <summary>顿帧</summary>
         public int HitStop;
-        /// <summary>消费方自定义标志位</summary>
+        /// <summary>调用方自定义标志位</summary>
         public int Flags;
-        /// <summary>消费方自定义数据</summary>
+        /// <summary>调用方自定义数据</summary>
         public int Custom;
     }
 
     /// <summary>
-    /// 事件在哪一端被处理
+    /// 事件的处理端
     /// </summary>
     public enum HitEventSide
     {
-        /// <summary>权威端（服务端；单人即本机）：在这里改 AI 状态、决定被踹飞，再由 NPC 自己的同步把结果发出去</summary>
+        /// <summary>权威端（多人模式的服务端或单人本机）：负责修改 AI 状态与受击反应，结果经 NPC 自身同步机制广播</summary>
         Authority,
-        /// <summary>发起方本机（客户端，发包的同时立即回调）：只做表现（火花、顿帧、震屏），不改权威状态</summary>
+        /// <summary>发起方本机（客户端发包时立即触发的本地回调）：仅做表现效果，不修改权威状态</summary>
         Local,
-        /// <summary>其他客户端（服务端转发）：只做表现</summary>
+        /// <summary>其他客户端（由服务端转发）：仅做表现效果</summary>
         Remote,
     }
 
     /// <summary>
-    /// 由 <c>ModNPC</c> 实现：接收富受击事件
+    /// 由 <c>ModNPC</c> 实现：接收扩展受击事件
     /// </summary>
     public interface IHitEventReceiver
     {
         /// <summary>
-        /// 收到一次富受击事件
+        /// 收到一次扩展受击事件
         /// </summary>
         void OnHitEvent(in HitEvent hit, HitEventSide side);
     }
 
     /// <summary>
-    /// 富受击事件的收发：攻击方本机判定命中（法相踹巨人）后调 <see cref="Send"/>——伤害照常走原版 <c>ApplyDamageToNPC</c>，
-    /// 冲量 / 接触点 / 反应码经这条包送到服务端，由目标 NPC（<see cref="IHitEventReceiver"/>）在权威端决定怎么反应，
-    /// 再按需转发给其他客户端做表现
-    /// <br/>服务端校验：发送者即攻击方、目标活着且类型对得上、数值钳在合理范围、每名玩家每秒最多 <see cref="MaxEventsPerSecond"/> 条；拒绝会记一条日志
+    /// 扩展受击事件的网络收发：攻击方本机判定命中后调用 <see cref="Send"/>。伤害仍按原版 <c>ApplyDamageToNPC</c> 结算，
+    /// 冲量、接触点与反应码通过本模块发往服务端，由目标 NPC（<see cref="IHitEventReceiver"/>）在权威端决定受击响应，并按需转发给其他客户端播放表现
+    /// <br/>服务端校验：发送者覆盖为真实玩家编号、校验目标存活与类型一致、对冲量与顿帧做上限钳制、限制单玩家每秒最多 <see cref="MaxEventsPerSecond"/> 条；不合法请求会被拒绝并记录日志
     /// </summary>
     public static class HitEvents
     {
@@ -74,12 +73,12 @@ namespace InnoVault.Combat
         public const float MaxImpulse = 256f;
         /// <summary>顿帧上限</summary>
         public const int MaxHitStop = 120;
-        /// <summary>每名玩家每秒最多几条</summary>
+        /// <summary>单名玩家每秒允许发送的事件上限</summary>
         public static int MaxEventsPerSecond { get; set; } = 60;
 
         /// <summary>
-        /// 全局监听（不方便实现 <see cref="IHitEventReceiver"/> 的原版 NPC 改造、统计、调试）：(NPC, 事件, 端)。
-        /// 订阅方在自己卸载时退订；InnoVault 卸载时清空
+        /// 全局监听（适用于不便实现 <see cref="IHitEventReceiver"/> 的原版 NPC 扩展、统计或调试）。
+        /// 订阅方应在自身卸载时退订；InnoVault 卸载时清空
         /// </summary>
         public static event HitEventHandler Received;
 
@@ -89,8 +88,8 @@ namespace InnoVault.Combat
         public delegate void HitEventHandler(NPC npc, in HitEvent hit, HitEventSide side);
 
         /// <summary>
-        /// 发送一次富受击事件（攻击方本机调用）。单人：直接在本机按权威端处理；客户端：本机先回调一次 <see cref="HitEventSide.Local"/>，
-        /// 再发给服务端；服务端调用：直接按权威端处理并（可选）广播
+        /// 发送一次扩展受击事件（攻击方本机调用）。单人：直接在本机按权威端处理；客户端：本机先回调一次 <see cref="HitEventSide.Local"/>，
+        /// 再发给服务端；服务端调用：直接按权威端处理并按需广播
         /// </summary>
         /// <param name="target">目标 NPC</param>
         /// <param name="hit">事件（<see cref="HitEvent.Target"/> / <see cref="HitEvent.TargetType"/> / <see cref="HitEvent.Attacker"/> 由这里填）</param>
@@ -137,7 +136,7 @@ namespace InnoVault.Combat
         }
 
         internal static void Handle(BinaryReader reader, int whoAmI) {
-            //先把整条读完，再校验（读一半就返回会把后面的包读歪）
+            //先读完整个数据包再做校验，避免提前返回导致流读取错位
             HitEvent hit = new() {
                 Attacker = reader.ReadByte(),
                 Target = reader.ReadInt16(),
@@ -204,7 +203,7 @@ namespace InnoVault.Combat
                 return false;
             }
             rate[sender] = (second, r.count + 1);
-            //数值钳制：冲量长度、顿帧、接触点离目标太远的拉回目标外接框附近
+            //数值钳制：限制冲量长度与顿帧，并将偏离目标过远的接触点拉回外接框附近
             float len = hit.Impulse.Length();
             if (len > MaxImpulse) {
                 hit.Impulse *= MaxImpulse / len;

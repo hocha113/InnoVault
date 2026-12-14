@@ -6,13 +6,13 @@ namespace InnoVault.Cinematics
 {
     /// <summary>
     /// 演出摄像机：镜头栈（<see cref="VaultCamera"/>）里优先级 1000 的一层，集中处理演出的焦点、缩放与输入锁定
-    /// <br/>开场从上一帧玩家实际看到的画面起步（不是从原版以真身为中心的镜头跳过去）；没有焦点轨道时贴着下层走；
+    /// <br/>开场从上一帧玩家实际看到的画面起步（不会从原版以玩家为中心的镜头突兀跳变）；没有焦点轨道时贴着下层走；
     /// 演出结束时权重在 <see cref="BlendOutFrames"/> 帧内降回 0，混回下层实时的镜头；缩放只改视图矩阵，不碰玩家的缩放设置
     /// </summary>
     internal sealed class CutsceneCameraRuntime : CameraSource
     {
         private const float ZoomSnapEpsilon = 0.001f;
-        //没有焦点 / 缩放轨道时贴着下层走的追近比例：下层在演出开始那一帧换了构图（让位给演出的写法）也是平滑过去，不跳
+        //没有焦点或缩放轨道时跟随下层镜头的插值比例，下层在演出首帧切换构图时也能平滑过渡
         private const float FollowBelowLerp = 0.12f;
 
         private bool active;
@@ -24,7 +24,7 @@ namespace InnoVault.Cinematics
         private float targetZoom = 1f;
         private bool zoomAbsolute;
         private bool hasZoom;
-        //本帧是否有轨道写过缩放（每帧开头清零），用来发现"缩放轨在位但没写"的帧
+        //本帧是否有轨道写过缩放（每帧开头清零），用于识别缩放轨处于激活区间但本帧未写入缩放的情况
         private bool zoomWritten;
         private float zoomLerpSpeed = 0.02f;
         private float positionLerpSpeed = 0.03f;
@@ -59,7 +59,7 @@ namespace InnoVault.Cinematics
 
         /// <summary>
         /// 时间轴更新完后调用。有声明了 <see cref="CutsceneTrack.ControlsZoom"/> 的轨道在位、这一帧却没人写缩放时，
-        /// 目标回落到玩家自己的缩放（倍率 1），沿用上一次的追近速度平滑过去，不粘着前一条轨道的终值
+        /// 目标回落到玩家自己的缩放（倍率 1），沿用上一次的追近速度平滑过渡，不继续保持前一条轨道的终值
         /// </summary>
         internal void EndZoomFrame(bool zoomOwned) {
             if (zoomOwned && hasZoom && !zoomWritten) {

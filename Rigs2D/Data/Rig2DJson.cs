@@ -13,7 +13,7 @@ namespace InnoVault.Rigs2D.Data
     /// <br/>格式概要（全部键可省略，缺省即默认值；角度键优先读弧度，<c>xxxDeg</c> 后缀读角度）：
     /// <code>
     /// {
-    ///   "name": "SeaShrimp", "snapDistance": 340,
+    ///   "name": "ExampleRig", "snapDistance": 340,
     ///   "bones":  [ { "name", "parent", "offset": [x, y], "atTip", "rotation" | "rotationDeg", "inheritRotation", "length" } ],
     ///   "pieces": [ { "name", "bone", "texture", "proximal": [x, y], "axis" | "axisDeg" | "distal": [x, y], "axisLength",
     ///                 "stretch": "none|axis|uniform", "stretchMin", "stretchMax", "layer", "mirror", "scale", "dark", "tint", "alpha", "visible", "unlit", "frames", "framePad", "proximalNormalized",
@@ -481,7 +481,7 @@ namespace InnoVault.Rigs2D.Data
             return b;
         }
 
-        //poses：对象表（名 → 值表）或数组（每项带 name）；inherit 以外的键都是通道值，xxxDeg 按角度读成通道 xxx
+        //poses：对象表（名 → 值表）或数组（每项带 name）；inherit 以外的键均为通道值，xxxDeg 按角度解析并写入通道 xxx
         private static void ReadPoses(JToken token, Rig2DDefinition def) {
             if (token is JObject map) {
                 foreach (JProperty p in map.Properties()) {

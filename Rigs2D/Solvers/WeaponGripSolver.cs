@@ -7,7 +7,7 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 双手持械：由「近手握点 + 武器角 + 两处握位比 + 伸展比」定下整根武器，给两条手臂 IK 当腕目标源，
+    /// 双手持械：由近手握点、武器角、两处握位比与伸展比确定整根武器，为两条手臂 IK 提供腕目标源，
     /// 手臂解完后把两只手铺向杆上握点、把武器骨从杆尾铺到杆尖
     /// <br/>骨骼：<c>[武器, 近手, 远手]</c>（手可省）。声明在两条手臂之后；手臂用 <c>targetSolver</c> 指向本求解器，<c>targetIndex</c> 0 近手 / 1 远手
     /// <br/>通道属性：<c>target</c>（近手握点，空间量）、<c>angle</c>（武器角，0 朝前、负为刃朝上；镜像时按侧视约定翻成 π − 角）、
@@ -21,7 +21,7 @@ namespace InnoVault.Rigs2D.Solvers
     /// 松手要有人写过 <c>farTarget</c>（通道或代码），没写过时 <c>farHold</c> 不生效、远手留在杆上
     /// <br/>世界来源（拾起 / 接住世界里的武器）：<c>worldWeight</c> 1 时整根武器取世界线（<see cref="SetWorldLine"/> 或通道
     /// <c>worldButt</c> / <c>worldAngle</c> / <c>worldLength</c>），两手的腕目标落到那根武器的握点上（手臂 IK 伸过去够）；
-    /// 抓住那一刻把 <c>worldWeight</c> 在若干帧内降到 0，武器从地上的世界位姿平滑混进作者握法。缺省 0 = 旧行为
+    /// 抓住那一刻将 <c>worldWeight</c> 在若干帧内降到 0，使武器从世界位姿平滑过渡到握持姿态。默认 0 表示完全使用握持姿态
     /// <br/>角色系：武器角按 <see cref="Rig2DInstance.FrameRotation"/> 转（整身翻滚时枪跟着身子转）；世界来源的角是世界角
     /// </summary>
     public sealed class WeaponGripSolver : Rig2DSolver, IRig2DTargetSource, IRig2DReactive
@@ -260,7 +260,7 @@ namespace InnoVault.Rigs2D.Solvers
             Vector2 grip = Grip + ReactionOffset;
             float w = MathHelper.Clamp(WorldWeight, 0f, 1f);
             if (w > 0f) {
-                //世界来源：以近手握点为插值点，角走最短弧、长度线性——拾起时武器从世界位姿滑进手里
+                //世界来源：以近手握点为插值点，角度走最短弧、长度线性插值，使拾起时武器从世界位姿平滑过渡到手中
                 float worldLen = WorldLength > 0f ? WorldLength : len;
                 Vector2 worldGrip = WorldButt + Rig2DMath.Dir(WorldAngle) * (worldLen * GripNearRatio);
                 ang += MathHelper.WrapAngle(WorldAngle - ang) * w;
@@ -295,7 +295,7 @@ namespace InnoVault.Rigs2D.Solvers
             if (bones.Length > 2 && bones[2] >= 0) {
                 LayHand(bones[2], armFar, FarGrip + Dir * (palmAhead * s) + side * (palmSide * s), FarHoldNow);
             }
-            //武器骨：两点式，长度与方向都取自杆尾 → 杆尖（与 SetBoneWorld 两点式同式）
+            //武器骨：按杆尾到杆尖定位（与两点式定位规则一致）
             ref Bone2D w = ref Bone(bones[0]);
             Vector2 butt = Butt;
             Vector2 d = butt + Dir * Length - butt;

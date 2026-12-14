@@ -4,8 +4,8 @@ using Microsoft.Xna.Framework.Graphics;
 namespace InnoVault.Rigs2D
 {
     /// <summary>
-    /// 带状件顶点：与 InnoVault 的 <c>ColoredVertex</c> 字段、偏移、格式逐项相同（位置 Vector2 @0、颜色 @8、纹理坐标 Vector3 @12），
-    /// 绑定到同一套 SpriteBatch 着色器时结果一致；核心自带一份，离线宿主不必引用 InnoVault 本体
+    /// 带状件顶点：与 InnoVault 的 <c>ColoredVertex</c> 布局完全一致（位置 Vector2 @0、颜色 @8、纹理坐标 Vector3 @12），
+    /// 可直接绑定到同一套 SpriteBatch 着色器；核心层自带定义以便独立复用
     /// </summary>
     public struct Rig2DVertex : IVertexType
     {

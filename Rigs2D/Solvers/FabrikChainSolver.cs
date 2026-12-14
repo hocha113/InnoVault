@@ -181,7 +181,7 @@ namespace InnoVault.Rigs2D.Solvers
             float bow = tension * bowPx * Scale * side * MirrorSign;
 
             for (int it = 0; it < iterations; it++) {
-                //后向：尖端钉在目标，逐节向根收
+                //后向：尖端固定在目标，逐节向根收敛
                 points[n] = target;
                 for (int i = n - 1; i >= 0; i--) {
                     Vector2 d = points[i] - points[i + 1];
@@ -190,7 +190,7 @@ namespace InnoVault.Rigs2D.Solvers
                     Vector2 perp = new Vector2(-dir.Y, dir.X) * (bendFactor * bow);
                     points[i] = points[i + 1] + dir * lengths[i] + perp;
                 }
-                //前向：根钉回锚点，逐节向尖推
+                //前向：根固定回锚点，逐节向尖推进
                 points[0] = root;
                 for (int i = 1; i <= n; i++) {
                     Vector2 d = points[i] - points[i - 1];

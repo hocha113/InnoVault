@@ -4,15 +4,14 @@ using System.Reflection;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 状态机系统的总加载器：在<c>VaultMod.Load</c>阶段反射收集所有<see cref="VaultStateAttribute"/>标记的类型，<br/>
-    /// 自动填充对应的<see cref="VaultStateRegistry{TContext}"/>；卸载时统一清空所有泛型注册表，避免热重载留下脏工厂<br/>
-    /// 用户<b>不</b>需要继承或调用本类，框架已通过<see cref="IVaultLoader"/>自动注册到生命周期
+    /// 状态机加载器：在 <c>VaultMod.Load</c> 阶段反射收集所有标记了 <see cref="VaultStateAttribute"/> 的类型并填入 <see cref="VaultStateRegistry{TContext}"/>，卸载时清空全部注册表<br/>
+    /// 由 <see cref="IVaultLoader"/> 自动接入生命周期，无需外部调用
     /// </summary>
     internal sealed class VaultStateMachineLoader : IVaultLoader
     {
-        /// <summary>反射扫描"<see cref="VaultStateAttribute"/>标记的类型"并把它们登记到对应<see cref="VaultStateRegistry{TContext}"/>中</summary>
+        /// <summary>扫描所有标记了 <see cref="VaultStateAttribute"/> 的类型并注册到对应的 <see cref="VaultStateRegistry{TContext}"/></summary>
         void IVaultLoader.LoadData() {
-            //sequentially 扫描所有 mod 类型；性能上一次性 O(N)，N 是 Mod 程序集中的类型总数（数千级别可忽略）
+            //遍历所有已加载模组中的类型（一次性 O(N) 扫描）
             Type[] allTypes = VaultUtils.GetAnyModCodeType();
             if (allTypes == null) {
                 return;

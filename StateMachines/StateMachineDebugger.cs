@@ -48,14 +48,14 @@ namespace InnoVault.StateMachines
 
         /// <summary>当前已记录的转移条数</summary>
         public int EntryCount => _entries.Count;
-        /// <summary>按"最新到最旧"顺序枚举转移条目（不分配列表）</summary>
+        /// <summary>按从新到旧的顺序枚举转移条目（不分配列表）</summary>
         public IEnumerable<StateChangeEntry> EnumerateNewestFirst() {
             for (LinkedListNode<StateChangeEntry> node = _entries.Last; node != null; node = node.Previous) {
                 yield return node.Value;
             }
         }
 
-        /// <summary>派生类把当前状态机的"概览"塞进给定字符串构造器，供 UI 显示</summary>
+        /// <summary>将当前状态机的概览文本写入给定 <see cref="StringBuilder"/>，供调试 UI 显示</summary>
         public abstract void AppendOverview(StringBuilder sb);
 
         /// <summary>解除事件订阅，断开与状态机的连接；供<see cref="StateMachineDebugger.Detach"/>调用</summary>
@@ -75,8 +75,8 @@ namespace InnoVault.StateMachines
         /// <summary>
         /// 构造一个新的探针并立即注册到<see cref="StateMachineDebugger"/>全局表中
         /// </summary>
-        /// <param name="displayName">UI 中显示的标题，例如"Destroyer FSM"</param>
-        /// <param name="machine">要探针的状态机</param>
+        /// <param name="displayName">UI 中显示的标题</param>
+        /// <param name="machine">要监视的状态机</param>
         /// <param name="capacity">环形缓冲容量，默认 32</param>
         public StateMachineProbe(string displayName, VaultStateMachine<TContext> machine, int capacity = 32)
             : base(displayName, capacity) {
@@ -116,7 +116,7 @@ namespace InnoVault.StateMachines
             }
             sb.AppendLine();
 
-            //最近若干次转移：环形缓冲是"按时间先后"追加的，逆序输出便于最新在上
+            //环形缓冲按时间顺序追加，逆序输出使最新记录显示在上方
             if (_entries.Count > 0) {
                 sb.Append("  recent (newest first):").AppendLine();
                 foreach (StateChangeEntry entry in EnumerateNewestFirst()) {
@@ -136,8 +136,8 @@ namespace InnoVault.StateMachines
     }
 
     /// <summary>
-    /// 全局状态机调试登记处：保存所有活跃的<see cref="StateMachineProbe{TContext}"/>，便于一个统一的调试面板批量渲染<br/>
-    /// 业务侧无需手动调用——构造<see cref="StateMachineProbe{TContext}"/>时已自动注册
+    /// 全局状态机调试登记处：保存所有活跃的 <see cref="StateMachineProbe{TContext}"/>，供调试面板统一渲染<br/>
+    /// 构造 <see cref="StateMachineProbe{TContext}"/> 时会自动注册，无需手动调用
     /// </summary>
     public static class StateMachineDebugger
     {
@@ -172,7 +172,7 @@ namespace InnoVault.StateMachines
             _active.Clear();
         }
 
-        /// <summary>把所有活跃探针的"当前状态 + Blackboard 快照"格式化为多行文本，便于一次性贴到屏幕</summary>
+        /// <summary>将所有活跃探针的当前状态与 Blackboard 快照格式化为多行文本，供调试界面显示</summary>
         public static string FormatActiveOverview() {
             if (_active.Count == 0) {
                 return string.Empty;

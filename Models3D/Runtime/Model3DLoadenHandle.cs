@@ -10,6 +10,7 @@ namespace InnoVault.Models3D.Runtime
     /// <summary>
     /// 格式无关 3D 模型加载器，按文件后缀分发到 OBJ 或 glTF 导入器
     /// <br/>供 <see cref="VaultLoadenAttribute"/> 自动加载 <see cref="Vault3DModel"/> 字段或属性
+    /// <br/>数组可省略数量，按路径加连续序号探测 .obj 和 .gltf 文件，缺号时停止
     /// </summary>
     public sealed class Model3DLoadenHandle : VaultLoadenHandle
     {
@@ -19,6 +20,15 @@ namespace InnoVault.Models3D.Runtime
         public override int Priority => 10;
         /// <inheritdoc/>
         public override bool SupportArrayLoading => true;
+
+        /// <inheritdoc/>
+        public override bool Exists(Mod mod, string path) {
+            if (mod == null || string.IsNullOrEmpty(path)) {
+                return false;
+            }
+            string normalized = NormalizeSlashes(path);
+            return TryResolveObjPath(mod, normalized, out _) || TryResolveGltfPath(mod, normalized, out _);
+        }
 
         /// <inheritdoc/>
         public override bool CanHandle(Type type) {

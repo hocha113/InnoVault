@@ -7,16 +7,16 @@ using System;
 namespace InnoVault.Rigs2D.Animation
 {
     /// <summary>
-    /// 运动层：按体速与相位出双脚（或四脚）目标、足角、盆骨起伏与前倾，写进动画机输出。
-    /// <br/>支撑期足目标相对锚点按体速后退（锚点随体前移时世界里不滑步），摆越期抬膝前送、落地前脚尖上翘脚跟先着；
-    /// 走在双支撑最低、跑在支撑中段最低（由各档 <see cref="Gait2DMode.BobOffset"/> 定）。多档按 <see cref="Blend"/> 逐项插值。
-    /// <br/>不开锁步时相位是本类唯一的时间状态：消费方可以每帧 <see cref="Advance(float, float)"/>，也可以直接写 <see cref="Phase"/>（已同步的计时折算），各端同输入同输出。
-    /// <br/>地形适配（<see cref="ApplyTerrain"/>）：逐脚探脚下地面相对锚点的高差，脚目标跟着落，盆骨跟着低的那只脚沉、两脚都高就抬
-    /// <br/>锁步（<see cref="Gait2DDef.LockStance"/>）：支撑脚的位置由 <see cref="Advance(float, float)"/> 逐帧按锚点实际位移推，摆越从离地点送到当前落点，
-    /// 体速怎么变支撑脚都不滑；离地是事件（相位过离地点那一帧），离了地就按离地时那一档的摆越时长摆完才落，摆越进度只累计相位本身的推进，
-    /// 换档改了支撑占比、挪了逐腿相位也不会把支撑脚甩进半空、把摆越脚按回地上、把摆越催快。没推过（或 <see cref="RefreshPlanted"/> 之后）时退回按相位现算，
-    /// 探针与直接写相位的用法不受影响。锁步下还有：跨距不到 <see cref="Gait2DDef.MinStep"/> 的一步不迈（脚钉在原地到下一次离地）、
-    /// 被拖过 <see cref="Gait2DDef.LateSlack"/> 提前离地、身体波动随迈步活跃度（<see cref="Gait2DDef.StepWaves"/>）、按体速起停收步的 <see cref="Drive"/>
+    /// 运动层：按体速与相位计算各脚目标、足角、盆骨起伏与前倾，写入动画机输出。
+    /// <br/>支撑期足目标相对锚点按体速后退（锚点前移时世界位置保持不滑步），摆越期抬膝前送、落地前脚尖上翘以脚跟先着地；
+    /// 行走与奔跑的最低点相位由各档 <see cref="Gait2DMode.BobOffset"/> 决定，多档之间按 <see cref="Blend"/> 逐项插值。
+    /// <br/>未开启锁步时相位是本类唯一的时间状态：调用方可每帧调用 <see cref="Advance(float, float)"/>，也可直接写入已同步的 <see cref="Phase"/>，保证各端同输入同输出。
+    /// <br/>地形适配（<see cref="ApplyTerrain"/>）：逐脚探测脚下地面相对锚点的高差，调整脚目标高度并带动盆骨随低脚下沉或随双脚抬升。
+    /// <br/>锁步（<see cref="Gait2DDef.LockStance"/>）：支撑脚位置由 <see cref="Advance(float, float)"/> 逐帧按锚点实际位移推进，摆越从离地点过渡到当前落点，
+    /// 避免体速变化导致支撑脚滑步；离地以相位越过离地点触发，按离地时所属档位的摆越时长累加相位推进直至落地，
+    /// 切换档位修改支撑占比或单腿相位时不会造成支撑脚悬空、摆越脚提前落地或摆越加速。未推进过（或调用 <see cref="RefreshPlanted"/> 后）回退为按相位即时计算，
+    /// 不影响直接写入相位的用法。锁步模式下同时支持最小跨距过滤（<see cref="Gait2DDef.MinStep"/>）、滞后提前离地（<see cref="Gait2DDef.LateSlack"/>）、
+    /// 随迈步活跃度缩放身体波动（<see cref="Gait2DDef.StepWaves"/>）及起停收步驱动（<see cref="Drive"/>）
     /// </summary>
     public sealed class Rig2DGait
     {
@@ -70,15 +70,15 @@ namespace InnoVault.Rigs2D.Animation
         /// </summary>
         public float StrideScale { get; set; } = 1f;
         /// <summary>
-        /// 写进输出时的权重（0 = 不出力，站定时渐回底姿用）
+        /// 写入输出时的权重（0 表示不生效，可用于站定时淡回底姿）
         /// </summary>
         public float Weight { get; set; } = 1f;
         /// <summary>
-        /// 地形适配权重（0 = 关；空中、砸地腾空时关）
+        /// 地形适配权重（0 表示关闭，如角色处于空中时关闭）
         /// </summary>
         public float TerrainWeight { get; set; }
         /// <summary>
-        /// 探地器（空 = <see cref="Rig2DGround.DefaultProbe"/>：游戏里物块射线，离线宿主给高度表）
+        /// 地面探测委托（为空时使用 <see cref="Rig2DGround.DefaultProbe"/>）
         /// </summary>
         public Rig2DGroundProbe Probe { get; set; }
         /// <summary>
@@ -115,7 +115,7 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 按名取骨架里的运动层定义；缺失时定义为空（不出力）
+        /// 按名称获取骨架中的运动层定义；缺失时定义为空（不生效）
         /// </summary>
         public Rig2DGait(Rig2DInstance rig, string name) : this(rig, rig?.Definition?.GaitValue(name)) {
         }
@@ -186,7 +186,7 @@ namespace InnoVault.Rigs2D.Animation
             }
             else {
                 float b = MathHelper.Clamp(Blend, 0f, count - 1);
-                //始终落在相邻两档之间（末档取 t = 1 而不是自插自）：与"两档参数先插值再求值"的写法逐位一致
+                //始终落在相邻两档之间（末档取 t = 1 而非自插值），保证跨档过渡连续一致
                 int i0 = count >= 2 ? Math.Min((int)MathF.Floor(b), count - 2) : 0;
                 int i1 = Math.Min(i0 + 1, count - 1);
                 m.A = Def.Modes[i0];
@@ -260,8 +260,8 @@ namespace InnoVault.Rigs2D.Animation
         public void Advance(float speed, float dt = 1f) => Advance(speed, dt, speed * dt);
 
         /// <summary>
-        /// 同 <see cref="Advance(float, float)"/>，但锁步的支撑脚按 <paramref name="travel"/>（本帧锚点实际前移，骨架单位，有符号）钉住：
-        /// 求值体速与锚点位移不一致时（收步时按 0 求值但身子还在蹭、倒退、坡上只有一部分位移沿骨架前向）支撑脚照样不滑
+        /// 同 <see cref="Advance(float, float)"/>，但锁步支撑脚按 <paramref name="travel"/>（本帧锚点实际前移，骨架单位，有符号）锁定：
+        /// 当求值体速与锚点位移不一致（例如收步时仍存在滑行、倒退或斜坡分量）时支撑脚同样不滑步
         /// </summary>
         public void Advance(float speed, float dt, float travel) {
             if (Def != null && Def.LockStance && !lockValid) {
@@ -283,8 +283,8 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 按当前相位重算支撑状态（直接写 <see cref="Phase"/> 之后调，落步事件同样按"本次支撑、上次不支撑"判）；
-        /// 锁步状态随之作废，下次 <see cref="Advance(float, float)"/> 时按相位重新落位
+        /// 按当前相位重算支撑状态（直接写入 <see cref="Phase"/> 后调用，落步事件按由未支撑转为支撑判定）；
+        /// 锁步状态随之失效，下次调用 <see cref="Advance(float, float)"/> 时按相位重新初始化
         /// </summary>
         public void RefreshPlanted() {
             lockValid = false;
@@ -294,8 +294,8 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 锁步状态重建成方步站姿：各腿在站定落点（<see cref="RestX"/>）着地，相位正落在摆越窗里的腿记为这一步没迈（不会一起步就弹进半空）。
-        /// 运动层淡出后从底姿起步时用：脚目标与底姿的站位重合，淡入不滑。只在 <see cref="Gait2DDef.LockStance"/> 下有效
+        /// 将锁步状态重置为站立落点（<see cref="RestX"/>）：各腿均视为着地，相位落在摆越窗内的腿标记为暂不迈出，避免起步瞬间误抬起。
+        /// 用于运动层淡出后从底姿重新起步，使脚目标与底姿站位重合、淡入时不滑步。仅在 <see cref="Gait2DDef.LockStance"/> 开启时有效
         /// </summary>
         public void PlantAtRest() {
             if (Def == null || !Def.LockStance) {
@@ -322,7 +322,7 @@ namespace InnoVault.Rigs2D.Animation
         /// 停步后相位加快推（体速越接近 0 越接近 <see cref="Gait2DDrive.SettleRate"/> 倍）收步：离站位远的脚轮到离地就迈回站位，已在站位的配合
         /// <see cref="Gait2DDef.MinStep"/> 不再抬；各腿收齐（<see cref="Settled"/>）后把 <see cref="Weight"/> 淡出。
         /// 运动层已淡出时起步先 <see cref="PlantAtRest"/>，再淡入。
-        /// <paramref name="travel"/> = 本帧锚点实际前移（骨架单位，有符号），支撑脚按它钉住。返回本帧是否推进了相位（落步事件只在推进过的帧读）
+        /// <paramref name="travel"/> 为本帧锚点实际前移（骨架单位，有符号），用于锁定支撑脚。返回本帧是否推进了相位（落步事件仅在推进帧读取）
         /// </summary>
         public bool Drive(float speed, float travel, float dt = 1f) {
             if (Def == null) {
@@ -406,10 +406,10 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 锁步推一帧：着地的脚（含没迈的）相对锚点退回本帧走过的路（世界里不动），刚着地的落在本帧落点；
-        /// 相位刚进摆越窗的是离地事件：跨距不到 <see cref="Gait2DDef.MinStep"/> 就不迈（钉到下一次离地再判），否则记下离地点。
-        /// 着地的脚被拖过 <see cref="Gait2DDef.LateSlack"/> 的后沿就把这条腿的相位偏到离地点，本帧离地：
-        /// 同一对腿的另一条刚离地（摆越前 30%）时先等它，再被拖过一个余量就不等了（够不着比一对腿同时腾空更难看）
+        /// 锁步推进一帧：着地脚（含未迈出的脚）相对锚点退回本帧位移以保持世界位置静止；
+        /// 相位刚进入摆越窗时触发离地判定：跨距小于 <see cref="Gait2DDef.MinStep"/> 时暂不迈出（保留到下次离地再判），否则记录离地点开始摆越。
+        /// 支撑脚滞后超过 <see cref="Gait2DDef.LateSlack"/> 时将该腿相位偏移至离地点强制离地；
+        /// 若配对腿刚进入摆越前 30% 则先等待，直至超出两倍余量时强制离地以避免过度拉伸
         /// </summary>
         private void StepLocked(float move, float dt, float dPhase) {
             Mix m = Current();
@@ -417,12 +417,12 @@ namespace InnoVault.Rigs2D.Animation
             float minStep = Def.MinStep;
             float slack = Def.LateSlack;
             float stanceTravel = Speed * m.Stance * cycle;
-            //偏移收回的速度：相位推进的四分之一（着地期这条腿的节奏慢 / 快四分之一，不会倒走）
+            //相位偏移收回速度为正常相位推进的四分之一，防止支撑期出现倒走
             float slipBack = 0.25f * dt / MathF.Max(cycle, Def.MinCycle);
             for (int i = 0; i < footX.Length; i++) {
                 float u = LegU(m, i);
                 if (swinging[i]) {
-                    //摆越时长走满才落地；落点往前追不限，往回缩每帧至多 2（体速突降时空中的脚不往回抽，偏前的由之后的步子收回）
+                    //摆越走满时长才落地；落点前移不限，回缩限速每帧至多 2，避免体速骤降时空中落点大幅回撤
                     float land = LandX(m, cycle, i);
                     landX[i] = land >= landX[i] ? land : MathF.Max(land, landX[i] - 2f * dt);
                     swingAcc[i] += dPhase;
@@ -576,7 +576,7 @@ namespace InnoVault.Rigs2D.Animation
             float reach = LandReach(m, leg, travel, out float off);
             bool locked = d.LockStance && lockValid;
             if (locked && hold[leg]) {
-                //没迈的这一步：脚平钉在原地，不做脚跟着地 / 蹬离的滚动
+                //未迈出这一步时脚保持在原位，不做脚跟着地与蹬离滚动
                 x = footX[leg];
                 y = 0f;
                 a = 0f;
@@ -632,7 +632,7 @@ namespace InnoVault.Rigs2D.Animation
             return u < m.Stance ? -1f : (u - m.Stance) / MathF.Max(1f - m.Stance, 0.0001f);
         }
 
-        /// <summary>锁步摆越进度：离地后累计推进的相位 / 这一步的摆越时长（换档挪了逐腿相位也不催快、不跳）</summary>
+        /// <summary>锁步摆越进度：离地后累计相位增量 / 本步摆越时长（换档调整单腿相位时不会引起摆越加速或跳变）</summary>
         private float LockedSwing(int leg) => MathHelper.Clamp(swingAcc[leg] / swingSpan[leg], 0f, 1f);
 
         /// <summary>

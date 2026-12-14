@@ -4,9 +4,7 @@ using System.Collections.Generic;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 阶段控制器：把"按 HP 阈值递降切换状态"、"伴生死亡触发暴怒"等<b>批量、有序</b>的<see cref="PhaseTrigger{TContext}"/>
-    /// 配置以更显式的形式聚合到一起<br/>
-    /// 单条<see cref="PhaseTrigger{TContext}"/>仍是底层原语，本类只是"声明 N 条阶段并按 HP 阈值降序排好序"的语义糖<br/><br/>
+    /// 阶段控制器：用于集中声明多条按生命值阈值或自定义条件触发的 <see cref="PhaseTrigger{TContext}"/><br/>
     /// 典型用法：
     /// <code>
     /// PhaseController.For(machine)
@@ -14,8 +12,7 @@ namespace InnoVault.StateMachines
     ///     .OnHpBelow(ctx =&gt; (float)ctx.Npc.life / ctx.Npc.lifeMax, 0.33f, () =&gt; new Phase3State())
     ///     .Apply();
     /// </code>
-    /// 阀值降序保证：当 HP 从 70% 跌到 30% 时，<b>只</b>有 0.33f 的阶段会触发（即最严格的那个），
-    /// 不会被"先命中 0.66f"的较弱阶段抢先吃掉
+    /// 提交时按阈值从低到高排序：当血量直接从 70% 跌至 30% 时，优先命中 0.33f 的阶段，不会被 0.66f 阶段截断
     /// </summary>
     /// <typeparam name="TContext">承载状态机的上下文类型</typeparam>
     public sealed class PhaseController<TContext>
@@ -28,13 +25,13 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 声明一条"HP 比例低于<paramref name="threshold"/>"的阶段触发，仅一次性触发<br/>
-        /// <paramref name="hpFraction"/>用来从上下文中取出当前 HP/MaxHP 比例（0..1），框架不假定具体字段
+        /// 声明一条生命值比例不高于 <paramref name="threshold"/> 时触发的一次性阶段切换<br/>
+        /// <paramref name="hpFraction"/> 负责从上下文返回当前血量比例（0~1）
         /// </summary>
-        /// <param name="hpFraction">从上下文取得当前 HP 比例（典型实现：<c>ctx =&gt; (float)ctx.Npc.life / ctx.Npc.lifeMax</c>）</param>
-        /// <param name="threshold">触发阈值，例如 0.5f 表示当 HP &lt;= 50% 时触发</param>
-        /// <param name="target">目标状态工厂；<see langword="null"/>表示只跑<paramref name="onFire"/>不切状态</param>
-        /// <param name="onFire">可选副作用回调（屏幕震动、音效），<b>仅</b>在服务端/单机端运行</param>
+        /// <param name="hpFraction">从上下文获取当前血量比例（常见写法：<c>ctx =&gt; (float)ctx.Npc.life / ctx.Npc.lifeMax</c>）</param>
+        /// <param name="threshold">触发阈值，例如 0.5f 表示血量 &lt;= 50% 时触发</param>
+        /// <param name="target">目标状态工厂；为 <see langword="null"/> 时只执行 <paramref name="onFire"/> 而不切换状态</param>
+        /// <param name="onFire">可选触发回调，仅在服务端或单人端运行</param>
         /// <param name="label">调试标签</param>
         public PhaseController<TContext> OnHpBelow(
             Func<TContext, float> hpFraction,
@@ -70,7 +67,7 @@ namespace InnoVault.StateMachines
                 throw new ArgumentNullException(nameof(when));
             }
             _entries.Add(new PhaseEntry {
-                //自定义条件无 HP 阀值概念；用 float.NaN 占位，排序时排到末尾
+                //自定义条件无血量阈值，用 float.NaN 占位，排序时排在末尾
                 Threshold = float.NaN,
                 Trigger = new PhaseTrigger<TContext> {
                     When = when,

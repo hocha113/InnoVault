@@ -12,7 +12,7 @@ namespace InnoVault.Cinematics
     /// <br/>时机：原版镜头与所有模组的 <c>ModPlayer</c> / <c>ModSystem.ModifyScreenPosition</c> 都跑完之后（InnoVault 挂在
     /// <c>Main.DoDraw_UpdateCameraPosition</c> 之后），所以别处直接写 <c>Main.screenPosition</c> 的结果就是最底层；
     /// 缩放经 <c>ModifyTransformMatrix</c> 只改本帧的视图矩阵，从不改玩家设置里的 <c>Main.GameZoomTarget</c>
-    /// <br/>来源的进出按各自的混合帧数平滑；新来源从"上一帧玩家实际看到的画面"（<see cref="LastComposed"/>）起步，
+    /// <br/>来源的进出按各自的混合帧数平滑；新来源从上一帧玩家实际看到的画面（<see cref="LastComposed"/>）起步，
     /// 演出开场不会从原始镜头跳一下，结束时混回的是下层实时的镜头（下层自己在动也跟得上）
     /// </summary>
     public static class VaultCamera
@@ -148,7 +148,7 @@ namespace InnoVault.Cinematics
 
         internal static void Update() {
             if (Main.dedServ || !HasComposed) {
-                //进世界后还没画过一帧：没有"当前画面"可起步，等第一帧合成
+                //进世界后尚未绘制过任何帧，等待第一帧合成后再起步
                 return;
             }
             EnsureSorted();

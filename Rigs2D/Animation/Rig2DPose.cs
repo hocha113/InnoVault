@@ -5,11 +5,11 @@ using System;
 namespace InnoVault.Rigs2D.Animation
 {
     /// <summary>
-    /// 一副通道值（姿态缓冲）：姿态库条目、动画层的中间结果、消费方自己拼的姿态都是它
+    /// 一组通道值（姿态缓冲）：姿态库条目、动画层中间结果以及调用方自行拼装的姿态均使用此类
     /// <br/>下标同 <see cref="Rig2DDefinition.Channels"/>；标量存在 X 分量。插值按各通道的 <see cref="Channel2DDef.Blend"/>：
     /// 线性逐分量、角度走最短弧、弧线绕空间原点按极坐标
-    /// <br/>姿态绑在一份定义上：热重载改了通道表后旧缓冲的长度可能不符，消费方应在 <c>OnRigBound</c> 里重建自己持有的缓冲
-    /// （<c>[Rig2DPose]</c> 绑定的姿态库条目会自动换新）
+    /// <br/>姿态绑定到特定定义：热重载变更通道表后旧缓冲的长度可能失效，调用方应在 <c>OnRigBound</c> 中重建自行持有的缓冲
+    /// （<c>[Rig2DPose]</c> 绑定的姿态库条目会自动刷新）
     /// </summary>
     public sealed class Rig2DPose
     {

@@ -10,7 +10,7 @@ namespace InnoVault.JsonDatas
     ///在 NBT 存档系统的 <see cref="TagCompound"/> 与 <see cref="JObject"/> 之间互转的桥接工具<br/>
     ///主要用于存档内容的调试查看、导出导入或与外部 Json 配置互通<br/>
     ///<br/>
-    ///⚠注意：该转换为"尽力而为"，存在已知的有损情形，不适用于对 NBT 的精确往返：<br/>
+    ///注意：该转换存在有损情形，不适用于 NBT 的无损往返：<br/>
     ///1. NBT 区分 byte/short/int/long 等多种数值类型，转为 Json 后统一为数字，回转时整数取 <see cref="long"/>、小数取 <see cref="double"/>；<br/>
     ///2. <c>byte[]</c> / <c>int[]</c> 会被展开为 Json 数组，回转时按元素类型重建为同构列表；<br/>
     ///3. Json 的 <see langword="null"/> 值在回转时会被丢弃（NBT 不存储 null）

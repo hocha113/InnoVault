@@ -3,7 +3,7 @@
 namespace InnoVault.Narrative.Services
 {
     /// <summary>
-    /// 宿主服务聚合，便于消费模组一次性提供进度存储与奖励发放实现<br/>
+    /// 宿主服务聚合，便于接入模组一次性提供进度存储与奖励发放实现<br/>
     /// 任一成员返回 <see langword="null"/> 时框架保留对应的默认实现
     /// </summary>
     public interface INarrativeHostService

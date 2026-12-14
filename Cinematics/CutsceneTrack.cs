@@ -32,7 +32,7 @@ namespace InnoVault.Cinematics
         /// <summary>
         /// 声明这条轨道在激活期间负责写镜头缩放（<see cref="CutsceneContext.SetCameraZoom"/>）。缺省 <see langword="false"/>
         /// <br/>声明了的轨道激活时，引擎认为缩放由它掌管：这一帧里没有任何轨道写缩放（例如逐帧回调的条件没满足、构图轨没收到主体），
-        /// 缩放目标就回落到玩家自己的缩放（倍率 1），而不是粘着前一条轨道的终值。
+        /// 缩放目标就回落到玩家自己的缩放（倍率 1），而不是继续保持前一条轨道的终值。
         /// 没有任何声明轨激活的帧（轨道之间的空档、最后一条缩放轨结束之后）保持上一次写入的倍率不动
         /// <br/>自定义轨道只要会调用 <see cref="CutsceneContext.SetCameraZoom"/> 或 <see cref="CutsceneContext.SetCameraZoomAbsolute"/>，就应当重写成 <see langword="true"/>
         /// </summary>
@@ -256,7 +256,7 @@ namespace InnoVault.Cinematics
     }
 
     /// <summary>
-    /// 等待门（<see cref="CutsceneTimeline.AddWait"/>）：内部时钟走到 <see cref="CutsceneTrack.StartTick"/> 停住，
+    /// 等待轨道（<see cref="CutsceneTimeline.AddWait"/>）：内部时钟走到 <see cref="CutsceneTrack.StartTick"/> 时暂停，
     /// 直到条件为真或等满超时帧数
     /// </summary>
     public sealed class WaitTrack : CutsceneTrack
@@ -267,7 +267,7 @@ namespace InnoVault.Cinematics
         private bool released;
 
         /// <summary>
-        /// 创建一道等待门
+        /// 创建一条等待轨道
         /// </summary>
         /// <param name="tick">停在哪一帧</param>
         /// <param name="until">放行条件</param>
@@ -328,7 +328,7 @@ namespace InnoVault.Cinematics
 
     /// <summary>
     /// 多主体构图轨道：每帧收集主体、按 <see cref="CameraFraming.Fit"/> 求焦点与缩放（缩放下限内装不下时保证必需主体在画面里），
-    /// 交给演出摄像机平滑追过去。对峙镜头、双巨人同框一类
+    /// 交给演出摄像机平滑过渡，适用于对峙镜头、大型目标同框等场景
     /// </summary>
     public sealed class CameraFrameTrack : CutsceneTrack
     {
@@ -345,7 +345,7 @@ namespace InnoVault.Cinematics
         public override bool ControlsZoom => true;
 
         /// <summary>
-        /// 创建一条构图轨道。构图按主体算出的是屏幕上的实际缩放（要装下主体，玩家的缩放帮不上忙），所以写入的是绝对缩放，
+        /// 创建一条构图轨道。构图按主体算出的是屏幕上的实际缩放（为了完整装下主体），所以写入的是绝对缩放，
         /// <paramref name="minZoom"/> / <paramref name="maxZoom"/> 也是绝对值
         /// </summary>
         /// <param name="startTick">开始帧</param>

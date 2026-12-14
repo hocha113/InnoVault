@@ -121,7 +121,7 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 产出片段；给了定义就顺手解析骨骼索引（否则在首次播放时解析）
+        /// 产出片段；传入定义时同时解析骨骼索引（否则在首次播放时解析）
         /// </summary>
         public Rig2DClip Build(Rig2DDefinition definition = null) {
             if (definition != null) {

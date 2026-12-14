@@ -16,7 +16,7 @@ namespace InnoVault.GameSystem
     {
         /// <summary>无</summary>
         None = 0,
-        /// <summary>ai 槽位（热状态，搭车 vanilla SyncNPC 的 ExtraAI 通道，保证与位置/速度原子到达）</summary>
+        /// <summary>ai 槽位（随原版 SyncNPC 的 ExtraAI 通道发送，保证与位置、速度同步到达）</summary>
         Ai = 1,
         /// <summary><see cref="NPCOverride.OtherNetWorkSend"/>/<see cref="NPCOverride.OtherNetWorkReceive"/> 自定义数据</summary>
         Other = 2,
@@ -75,7 +75,7 @@ namespace InnoVault.GameSystem
             }
         }
 
-        //统一的“数据块”写入：[fieldMask][ai?][other?][syncvar?]，Event/Bulk 共用
+        //统一的数据块写入：[fieldMask][ai?][other?][syncvar?]，Event/Bulk 共用
         private static void WriteBlock(ModPacket packet, NPCOverride ov, NPCOverrideSyncField fields) {
             packet.Write((byte)fields);
             if ((fields & NPCOverrideSyncField.Ai) != 0) {
@@ -107,7 +107,7 @@ namespace InnoVault.GameSystem
 
         #region Stable ID
         /// <summary>
-        /// 在所有重制节点注册完成后，按 <see cref="Terraria.ModLoader.ModType.FullName"/> 字典序确定 wire ID
+        /// 在所有重制节点注册完成后，按 <see cref="Terraria.ModLoader.ModType.FullName"/> 字典序分配网络 ID
         /// 两端内容一致时排序结果天然相同，无需运行时重排
         /// </summary>
         internal static void BuildStableIDs() {
@@ -304,7 +304,7 @@ namespace InnoVault.GameSystem
         #endregion
 
         #region High-frequency delta channel (Phase 2)
-        //受控 cadence 的跨 NPC 增量 ai 流式通道：服务端按距离向各客户端推送其附近且变化过的 ai 槽位
+        //按固定间隔运行的跨 NPC 增量 ai 流式通道：服务端按距离向各客户端推送附近且变化过的 ai 槽位
         //每个客户端维护独立基线，超出范围后丢弃基线、重新进入范围时自然全量补发；并带心跳全量自愈漏包
 
         /// <summary>两次增量批处理之间的最小服务端帧间隔</summary>
@@ -330,7 +330,7 @@ namespace InnoVault.GameSystem
         private static long _lastDeltaTick = -1;
 
         /// <summary>
-        /// 服务端每帧驱动：按 cadence 对启用了 <see cref="NPCOverride.StreamNetDelta"/> 的重制节点做按客户端的增量广播
+        /// 服务端每帧驱动：按固定间隔对启用了 <see cref="NPCOverride.StreamNetDelta"/> 的重制节点向各客户端发送增量同步
         /// </summary>
         internal static void ServerDeltaTick() {
             if (!VaultUtils.isServer) {

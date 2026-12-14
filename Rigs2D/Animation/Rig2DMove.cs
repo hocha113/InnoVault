@@ -10,7 +10,7 @@ namespace InnoVault.Rigs2D.Animation
     /// <br/>求值：各通道组按自己的时间轴（领先 / 落后、个别段加减帧、个别段换缓动）定位到一段，
     /// 段内进度 = 帧内时间 / 帧数（到位段为 (帧内时间 + 1) / 帧数），按缓动在该段起止姿态之间插值；
     /// 首段之前与末段之后都沿用段内公式、由缓动钳进度。之后依次叠弧线抬脚、强调包络（表内顺序）
-    /// <br/>联机：纯函数，时间由消费方用已同步的计时写入
+    /// <br/>联机说明：纯函数求值，时间由调用方传入已同步的动作计时
     /// </summary>
     public sealed class Rig2DMove
     {
@@ -339,7 +339,7 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 只取某通道在第 <paramref name="t"/> 帧的值（位移曲线：两帧之差即这一帧的前冲量，消费方决定是否并入物理）
+        /// 仅获取指定通道在第 <paramref name="t"/> 帧的值（例如位移曲线，两帧之差即单帧前移量，由调用方决定是否并入物理）
         /// </summary>
         public Vector2 SampleChannel(float t, int channel, Rig2DPose basePose = null) {
             if ((uint)channel >= (uint)Definition.Channels.Count) {

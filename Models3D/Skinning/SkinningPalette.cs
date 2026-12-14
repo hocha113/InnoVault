@@ -38,7 +38,7 @@ namespace InnoVault.Models3D.Skinning
 
         /// <summary>
         /// 把所有矩阵重置为单位矩阵
-        /// <br/>动画停止 / 暂未播放时用，等同于"绑定姿态显示"
+        /// <br/>动画停止或暂未播放时使用，使模型保持绑定姿态
         /// </summary>
         public void SetIdentity() {
             for (int i = 0; i < Matrices.Length; i++) {
@@ -70,7 +70,7 @@ namespace InnoVault.Models3D.Skinning
                 return;
             }
             Matrix[] mats = palette.Matrices;
-            int maxIndex = mats.Length;
+            int maxIndex = palette.Skeleton.SkinJointCount;
             for (int v = 0; v < count; v++) {
                 VertexPositionNormalTexture bind = src[v];
                 Joint4 idx = joints[v];

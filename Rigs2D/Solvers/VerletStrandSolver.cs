@@ -6,12 +6,12 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 世界坐标 verlet 触角 / 绳：质点积分 + 距离约束迭代，首端钉在首节父骨骼；
-    /// 弱重力 + 静息伸展力 + 双频水流谐波（越靠末端摆幅越大），头部运动自然甩尾
+    /// 世界坐标 verlet 触角 / 绳：质点积分 + 距离约束迭代，首端锚定在首节父骨骼；
+    /// 弱重力 + 静息伸展力 + 双频水流谐波（越靠末端摆幅越大），头部运动自然带出尾摆
     /// <br/>骨骼：<c>[节1 … 节n]</c>（n 节 = n + 1 质点）；参数：<c>gravity</c> 0.028、<c>damping</c> 0.9、<c>iterations</c> 3、
     /// <c>restForce</c> 0.16、<c>sway</c> 0.22、<c>swayFreq</c> [1.7, 0.61]、<c>swayStep</c> [0.8, 0.42]、<c>swaySecond</c> 0.5、<c>warmDist</c> 400
-    /// <br/>两端绳：<c>pinEnd</c> false（真则末端钉在静息尖端，运行时 <see cref="EndTarget"/> 非空即钉到该点，两者都给以 EndTarget 为准）、
-    /// <c>fitLength</c> false（末端钉住时每节静息长改为 锚–末端距离 × <c>fitFactor</c> 1 / 节数，绳永远刚好跨满两端）
+    /// <br/>两端绳：<c>pinEnd</c> false（为真时末端锚定在静息尖端，运行时 <see cref="EndTarget"/> 非空则优先锚定到该点）、
+    /// <c>fitLength</c> false（末端固定时每节静息长改为 锚–末端距离 × <c>fitFactor</c> 1 / 节数，使绳长始终贴合两端距离）
     /// <br/>稳定性：<c>substeps</c> 1（每帧积分次数；锚点与末端在上帧值与本帧值之间插值，高速宿主下防抽长）、
     /// <c>tileCollide</c> false（质点撞实心物块时截掉进入方向的位移）
     /// <br/>骨骼碰撞体：<c>colliders</c>（受击组名、组名数组，或 [{ <c>bone</c>, <c>radius</c>, <c>from</c>, <c>to</c> }]）：每轮约束后把质点推出胶囊
@@ -81,7 +81,7 @@ namespace InnoVault.Rigs2D.Solvers
         /// </summary>
         public float Phase { get; set; } = float.NaN;
         /// <summary>
-        /// 末端钉住点（世界）；非空即两端绳（本体到另一实体的连接绳一类），每帧由消费方写入已同步的量
+        /// 末端固定点（世界坐标）；非空时作为两端连接绳使用，由调用方每帧写入已同步位置
         /// </summary>
         public Vector2? EndTarget { get; set; }
         /// <summary>
@@ -100,7 +100,7 @@ namespace InnoVault.Rigs2D.Solvers
         /// <inheritdoc/>
         public override bool IsSecondary => true;
         /// <summary>
-        /// 本帧生效的末端钉住点（含 <c>pinEnd</c> 的静息尖端回落），无则 <see langword="null"/>
+        /// 本帧生效的末端固定点（含 <c>pinEnd</c> 的静息尖端回落），无则 <see langword="null"/>
         /// </summary>
         public Vector2? PinnedEnd { get; private set; }
         /// <summary>
@@ -256,7 +256,7 @@ namespace InnoVault.Rigs2D.Solvers
         public void WarmStart(Vector2 anchor, Vector2 restDir) => WarmStart(anchor, restDir, null);
 
         /// <summary>
-        /// 摆好初始落位：有末端钉住点时在两端之间等分铺开，否则沿静息方向按节长铺开
+        /// 摆好初始落位：有末端固定点时在两端之间等分铺开，否则沿静息方向按节长铺开
         /// </summary>
         public void WarmStart(Vector2 anchor, Vector2 restDir, Vector2? end) {
             RefreshFit(anchor, end);
@@ -404,14 +404,14 @@ namespace InnoVault.Rigs2D.Solvers
             }
         }
 
-        //一次积分 + 约束：dt 为 1 时与单步语义逐字一致（重力 / 伸展力按 dt²、阻尼按 dt 次幂、谐波位移按 dt 缩放）
+        //单次积分与距离约束（dt 为 1 时等价于标准单步积分，重力与伸展力按 dt²、阻尼按 dt 次幂、谐波按 dt 缩放）
         private void Integrate(Vector2 anchor, Vector2? end, Vector2 restDir, float dt) {
             RefreshFit(anchor, end);
             int n = pos.Length;
             float gravity = (float.IsNaN(Gravity) ? paramGravity : Gravity) * dt * dt;
             float dampingBase = float.IsNaN(Damping) ? paramDamping : Damping;
             float damping = dt == 1f ? dampingBase : MathF.Pow(Math.Max(dampingBase, 0f), dt);
-            //步长变化（慢放 / 顿帧慢速续摆）：上一步的位移按步长比缩放，速度才不失真；步长不变时比值为 1，与原式逐字一致
+            //步长变化（如慢放或顿帧续摆）时按步长比缩放上一步位移以保持速度连续
             if (lastSubDt > 0f && dt != lastSubDt) {
                 damping *= dt / lastSubDt;
             }
@@ -425,7 +425,7 @@ namespace InnoVault.Rigs2D.Solvers
 
             for (int i = 1; i < n; i++) {
                 if (end.HasValue && i == last) {
-                    //钉住的末端不积分，只跟目标
+                    //固定末端不参与积分，直接跟随目标
                     old[i] = pos[i];
                     pos[i] = end.Value;
                     continue;
@@ -442,14 +442,14 @@ namespace InnoVault.Rigs2D.Solvers
                     swayVec = side * (s * swayAmp * reach);
                 }
                 if (tileCollide) {
-                    //碰撞模式：先合成整段位移再截，被挡的分量整体归零
+                    //碰撞模式：先合成整段位移再裁剪，被阻挡的分量整体归零
                     Vector2 delta = vel;
                     delta.Y += gravity;
                     delta += pullVec + swayVec;
                     pos[i] += Collide(pos[i], delta);
                 }
                 else {
-                    //无碰撞：逐项累加，与单步版本逐字同序
+                    //无碰撞：依次累加各项位移
                     pos[i] += vel;
                     pos[i].Y += gravity;
                     pos[i] += pullVec;
@@ -475,7 +475,7 @@ namespace InnoVault.Rigs2D.Solvers
                     bool headFixed = i == 0;
                     bool tailFixed = end.HasValue && i + 1 == last;
                     if (headFixed && tailFixed) {
-                        //单节两端全钉：长度由两端决定，无可修正
+                        //单节两端均固定时长度由两端决定，无需修正
                         continue;
                     }
                     if (headFixed) {
@@ -506,7 +506,7 @@ namespace InnoVault.Rigs2D.Solvers
             }
         }
 
-        //物块碰撞：以质点为中心的 6×6 小盒试探位移，被物块挡住的分量归零（与经典绳索实现同法；试探本身由宿主给）
+        //物块碰撞：以质点为中心试探位移，被物块阻挡的分量归零（碰撞探测由平台委托提供）
         private static Vector2 Collide(Vector2 position, Vector2 delta) {
             if (delta.LengthSquared() < 0.000001f) {
                 return delta;

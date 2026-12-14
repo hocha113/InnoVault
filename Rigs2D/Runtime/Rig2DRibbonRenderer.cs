@@ -9,7 +9,7 @@ namespace InnoVault.Rigs2D.Runtime
     /// <summary>
     /// 带状件渲染器：把一条骨链的关节点连成三角形条带，贴上纹理，逐顶点取光照
     /// <br/>贴图约定：u 沿链（根 0 → 尖 1，或按世界长度平铺），v 横跨（左 0 → 右 1）
-    /// <br/><b>批次例外</b>：条带走 <see cref="GraphicsDevice.DrawUserIndexedPrimitives{T}(PrimitiveType, T[], int, int, short[], int, int)"/>，
+    /// <br/>批次说明：条带走 <see cref="GraphicsDevice.DrawUserIndexedPrimitives{T}(PrimitiveType, T[], int, int, short[], int, int)"/>，
     /// 必须在 Immediate 批次里画，所以本渲染器会 <c>End</c> 当前批次、以 <see cref="Rig2DDrawContext.BatchMatrix"/> /
     /// <see cref="Rig2DDrawContext.Rasterizer"/> 重开 Immediate 批次、画完再恢复成 Deferred / AlphaBlend / <see cref="Rig2DDrawContext.Sampler"/>。
     /// 调用方必须处于一个已 <c>Begin</c> 的批次内；此前排队的精灵会先被 <c>End</c> 冲出，层序因此得以保持。
@@ -24,7 +24,7 @@ namespace InnoVault.Rigs2D.Runtime
         private static readonly List<float> uvScratch = new(128);
         private static Rig2DVertex[] vertexScratch = new Rig2DVertex[128];
         private static short[] indexScratch = new short[384];
-        /// <summary>条带三角形不分正反面，必须关剔除；舞台裁剪（ScissorTestEnable）却要保留，所以缓存一份"CullNone + 裁剪开"的光栅态</summary>
+        /// <summary>条带三角形不分正反面，必须关闭背面剔除但保留舞台裁剪（ScissorTestEnable），因此缓存一份对应的光栅状态</summary>
         private static RasterizerState cullNoneScissor;
 
         /// <summary>
@@ -87,7 +87,7 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 取一条带状件本帧的中心路径（世界坐标；关节点 + 可选尖端 + Catmull-Rom 细分），调试叠层与消费方判定复用
+        /// 获取带状件本帧的中心路径（世界坐标；关节点 + 可选尖端 + Catmull-Rom 细分），供调试叠层与调用方判定复用
         /// </summary>
         /// <returns>路径点数（少于 2 表示画不出条带）</returns>
         public static int BuildPath(Rig2DInstance rig, Ribbon2DDef def, Bone2D[] bones, List<Vector2> path) => BuildPath(rig, def, bones, path, null);

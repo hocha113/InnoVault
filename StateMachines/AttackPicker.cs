@@ -4,30 +4,27 @@ using System.Collections.Generic;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 攻击/状态选择策略的抽象<br/>
-    /// 用于消除"在<see cref="IVaultState{TContext}.OnUpdate"/>里手写一长串 <c>switch (counter % N)</c>" 的复制<br/>
+    /// 攻击/状态选择策略接口，用于替代在 <see cref="IVaultState{TContext}.OnUpdate"/> 中手写 <c>switch (counter % N)</c><br/>
     /// 三种内置实现：<see cref="FixedSequencePicker{T}"/>（固定序列）、<see cref="WeightedRandomPicker{T}"/>（权重随机）、<see cref="RoundRobinPicker{T}"/>（轮询）<br/>
-    /// 多人模式约定：服务端调用<see cref="Pick"/>后，<b>必须</b>把返回索引同步到客户端（通过<c>ai[]</c>或<see cref="Blackboard"/>）；<br/>
-    /// 客户端不直接调用<see cref="Pick"/>，而是用同步过来的索引在<see cref="Options"/>上索引取值
+    /// 多人模式约定：服务端调用 <see cref="Pick"/> 后，须把返回索引同步到客户端（通过 <c>ai[]</c> 或 <see cref="Blackboard"/>）；<br/>
+    /// 客户端不直接调用 <see cref="Pick"/>，而是按同步过来的索引从 <see cref="Options"/> 取值
     /// </summary>
-    /// <typeparam name="T">候选项类型，常见为<see cref="IVaultState{TContext}"/>的派生类型</typeparam>
+    /// <typeparam name="T">候选项类型，常见为 <see cref="IVaultState{TContext}"/> 的派生类型</typeparam>
     public interface IAttackPicker<T>
     {
         /// <summary>
-        /// 候选项列表（按插入顺序），客户端可以用同步过来的索引直接取值
+        /// 候选项列表（按插入顺序），客户端可以直接用同步过来的索引取值
         /// </summary>
         IReadOnlyList<T> Options { get; }
         /// <summary>
-        /// 服务端在确认要切换攻击/状态时调用：返回("选中的选项", "选中的索引")<br/>
-        /// 调用方应当把<paramref name="seed"/>设为"上一帧累计的某个稳定值"（比如 <see cref="VaultStateMachine{TContext}.Blackboard"/>里的<c>AttackCounter</c>），<br/>
-        /// 这样服务端与单机端在同一帧拿到相同结果，仅服务端结果会被同步出去
+        /// 服务端在切换攻击或状态时调用，返回选中的选项及其索引<br/>
+        /// 调用方应将 <paramref name="seed"/> 设为稳定的计数值（例如 <see cref="VaultStateMachine{TContext}.Blackboard"/> 中的 <c>AttackCounter</c>）或服务端下发的随机种子
         /// </summary>
         (T Item, int Index) Pick(int seed);
     }
 
     /// <summary>
-    /// 按"固定序列"取下一个选项，使用方需自己维护并同步索引；本类是纯无状态计算器<br/>
-    /// 对应 CO <c>DestroyerPatrolState.ChooseNextAttack</c>" 用<c>AttackPhaseIndex % sequence.Length</c>"的写法
+    /// 按固定序列循环取下一个选项的无状态选择器，索引由调用方自行维护与同步
     /// </summary>
     public sealed class FixedSequencePicker<T> : IAttackPicker<T>
     {
@@ -48,16 +45,16 @@ namespace InnoVault.StateMachines
 
         /// <inheritdoc/>
         public (T Item, int Index) Pick(int seed) {
-            //允许负值的"截断到非负"取模
+            //兼容负值的非负取模
             int idx = ((seed % _options.Count) + _options.Count) % _options.Count;
             return (_options[idx], idx);
         }
     }
 
     /// <summary>
-    /// 权重随机选择器：基于<see cref="Pick"/>传入的<c>seed</c>构造本地<see cref="Random"/>做"无状态"权重采样<br/>
-    /// 同一<c>seed</c>始终返回同一结果——服务端只需把<c>seed</c>同步到客户端即可保证多端一致<br/>
-    /// 服务端通常用<see cref="Terraria.Main"/>.<c>rand.Next()</c>作为种子，<b>不要</b>每端各自调用<see cref="Terraria.Main.rand"/>否则会不同步
+    /// 权重随机选择器：基于 <see cref="Pick"/> 传入的 <c>seed</c> 构造局部 <see cref="Random"/> 进行无状态权重采样<br/>
+    /// 同一 <c>seed</c> 始终返回同一结果，服务端同步 <c>seed</c> 即可保证多端一致<br/>
+    /// 服务端通常用 <see cref="Terraria.Main"/>.<c>rand.Next()</c> 生成种子，不要在各端分别调用 <see cref="Terraria.Main.rand"/> 以免不同步
     /// </summary>
     public sealed class WeightedRandomPicker<T> : IAttackPicker<T>
     {
@@ -104,14 +101,13 @@ namespace InnoVault.StateMachines
                     return (_options[i], i);
                 }
             }
-            //浮点累加导致最后兜底
+            //处理浮点累加误差，回退到最后一项
             return (_options[^1], _options.Count - 1);
         }
     }
 
     /// <summary>
-    /// 轮询选择器：与<see cref="FixedSequencePicker{T}"/>等价，但在 API 上更明确"每帧只前进一格"<br/>
-    /// 调用方应每次 Pick 时传入"递增 1"的 seed
+    /// 轮询选择器：实现与 <see cref="FixedSequencePicker{T}"/> 等价，调用方每次调用时传入递增 1 的 seed 即可顺序轮换
     /// </summary>
     public sealed class RoundRobinPicker<T> : IAttackPicker<T>
     {

@@ -4,8 +4,8 @@ namespace InnoVault.Models3D.Skinning
 {
     /// <summary>
     /// 骨架中的一根骨骼描述
-    /// <br/>仅保存"加载阶段从节点 TRS 拿到的 bind pose 默认值"，运行时不会被修改
-    /// <br/>动画采样时若某个通道缺失（例如只动 translation 不动 rotation），就用这里的 bind 值兜底
+    /// <br/>仅保存加载阶段从节点 TRS 提取的 bind pose 默认值，运行时不会被修改
+    /// <br/>动画采样时若某个通道缺失（例如只动 translation 不动 rotation），则使用这里的 bind 值作为默认
     /// </summary>
     public struct Model3DJoint
     {

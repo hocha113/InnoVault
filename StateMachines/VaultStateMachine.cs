@@ -4,13 +4,13 @@ using System.Collections.Generic;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 通用有限状态机运行时，参考 Unity Animator 与 BrutalNPCs (Destroyer/Twins) 的复制实现统一抽象<br/>
-    /// 关键约定：
+    /// 通用有限状态机运行时<br/>
+    /// 约定：
     /// <list type="bullet">
-    /// <item>当<see cref="ServerAuthoritative"/>为<see langword="true"/>（默认）时，仅服务端/单机端可主动驱动状态切换，客户端通过<see cref="NetSync"/>反推</item>
-    /// <item><see cref="Transitions"/>包含普通转移与 Any-State 转移；后者会在每帧<see cref="IVaultState{TContext}.OnUpdate"/>之前优先评估</item>
-    /// <item><see cref="PhaseTriggers"/>是"一次性宏观切换"的语义糖（HP阈值、伴生死亡等），独立维护一个 Fired 标记</item>
-    /// <item><see cref="Blackboard"/>同时被本状态机的转移条件和<see cref="BehaviorTrees"/>子树共享</item>
+    /// <item>当 <see cref="ServerAuthoritative"/> 为 <see langword="true"/>（默认）时，仅服务端与单人端可主动切换状态，客户端通过 <see cref="NetSync"/> 同步</item>
+    /// <item><see cref="Transitions"/> 包含普通转移与 Any-State 转移；后者每帧在 <see cref="IVaultState{TContext}.OnUpdate"/> 之前优先评估</item>
+    /// <item><see cref="PhaseTriggers"/> 用于一次性的阶段切换（血量阈值、伴生死亡等），各自独立维护已触发标记</item>
+    /// <item><see cref="Blackboard"/> 可与 <see cref="BehaviorTrees"/> 子树共享</item>
     /// </list>
     /// </summary>
     /// <typeparam name="TContext">承载状态机的上下文类型，通常封装一个 NPC/Projectile/Actor 引用以及辅助字段</typeparam>
@@ -25,7 +25,7 @@ namespace InnoVault.StateMachines
         /// </summary>
         public IVaultState<TContext> CurrentState { get; private set; }
         /// <summary>
-        /// 上一次<see cref="CurrentState"/>切换前持有的状态，用于"回退"模式以及调试展示
+        /// 上一次 <see cref="CurrentState"/> 切换前持有的状态，可用于回退或调试展示
         /// </summary>
         public IVaultState<TContext> PreviousState { get; private set; }
         /// <summary>
@@ -70,9 +70,8 @@ namespace InnoVault.StateMachines
         /// </summary>
         /// <param name="context">状态机的上下文实例</param>
         /// <param name="blackboard">
-        /// 可选的外部<see cref="Blackboard"/>实例；为<see langword="null"/>时内部新建一份私有黑板<br/>
-        /// 当状态机要作为<see cref="InnoVault.BehaviorTrees.VaultStateMachineAsBtLeaf{TContext}"/>嵌入到行为树中时，<br/>
-        /// 应当传入与外层 BT 同一份黑板，避免"FSM 与 BT 各写各的"语义割裂
+        /// 可选的外部 <see cref="Blackboard"/> 实例；为 <see langword="null"/> 时内部新建一份独立黑板<br/>
+        /// 当状态机作为 <see cref="InnoVault.BehaviorTrees.VaultStateMachineAsBtLeaf{TContext}"/> 嵌入行为树时，传入外层同一份黑板即可共享参数
         /// </param>
         public VaultStateMachine(TContext context, Blackboard blackboard = null) {
             Context = context;
@@ -80,10 +79,8 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 设置状态机的初始状态并立即调用其<see cref="IVaultState{TContext}.OnEnter"/>，<br/>
-        /// 同时通过<see cref="NetSync"/>写出初始 StateId（服务端/单机端）<br/>
-        /// 仅应在状态机构建后调用一次；若<see cref="CurrentState"/>已存在会被视为误用并打出警告后忽略——<br/>
-        /// 需要重置状态机时请改用<see cref="Restart(IVaultState{TContext})"/>
+        /// 设置初始状态并立即调用其 <see cref="IVaultState{TContext}.OnEnter"/>，同时在服务端或单人端通过 <see cref="NetSync"/> 写出初始 StateId<br/>
+        /// 仅应在构建后调用一次；若 <see cref="CurrentState"/> 已存在会记录警告并忽略，需要重置请改用 <see cref="Restart(IVaultState{TContext})"/>
         /// </summary>
         public void SetInitialState(IVaultState<TContext> state) {
             if (state == null) {
@@ -122,8 +119,7 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 仅清除<see cref="IsTerminated"/>标记，不动当前状态<br/>
-        /// 用于"外层桥接节点 Reset"等需要让<see cref="Update"/>恢复工作但又不希望重入<see cref="IVaultState{TContext}.OnEnter"/>的场景
+        /// 仅清除 <see cref="IsTerminated"/> 标记，不改动当前状态，适用于外层桥接节点重置后恢复 <see cref="Update"/> 而不重入 <see cref="IVaultState{TContext}.OnEnter"/> 的场景
         /// </summary>
         public void ResetTerminated() {
             IsTerminated = false;
@@ -140,8 +136,7 @@ namespace InnoVault.StateMachines
             => DoChangeState(newState, StateChangeReason.Manual, label);
 
         /// <summary>
-        /// 通过<see cref="VaultStateRegistry{TContext}"/>查表后切换到指定 ID 的状态<br/>
-        /// 该重载存在的意义是消除"<c>CreateStateFromIndex</c>" 类的手写工厂 switch
+        /// 通过 <see cref="VaultStateRegistry{TContext}"/> 按 ID 查找工厂并切换到对应状态
         /// </summary>
         /// <param name="stateId">目标状态在注册表中的 ID</param>
         public void ChangeState(int stateId) {
@@ -152,24 +147,23 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 显式将状态机置为已终止；外层（如<c>BehaviorTreeBridges</c>的<see cref="InnoVault.BehaviorTrees.VaultStateMachineAsBtLeaf{TContext}"/>叶节点）会据此结束<br/>
-        /// 不会调用当前状态的<see cref="IVaultState{TContext}.OnExit"/>——若需要可在 Mark 之前手动 ChangeState 到一个"死亡态"
+        /// 将状态机标记为已终止；外层桥接节点（如 <see cref="InnoVault.BehaviorTrees.VaultStateMachineAsBtLeaf{TContext}"/>）会据此结束<br/>
+        /// 不会调用当前状态的 <see cref="IVaultState{TContext}.OnExit"/>，若需退场逻辑应在标记前手动切换状态
         /// </summary>
         public void MarkTerminated() {
             IsTerminated = true;
         }
 
         /// <summary>
-        /// 框架主循环：先做被动同步（客户端），再评估 Any-State / Phase，最后驱动当前状态的<see cref="IVaultState{TContext}.OnUpdate"/><br/>
-        /// 时序与 <c>CalamityOverhaul/BrutalDestroyer/Core/DestroyerStateMachine.cs:34-53</c> 严格一致<br/>
-        /// 调用方应在每帧的 AI 钩子里调用一次
+        /// 主更新入口：依次执行客户端状态同步、阶段触发与转移规则评估、当前状态的 <see cref="IVaultState{TContext}.OnUpdate"/><br/>
+        /// 调用方应在每帧的 AI 钩子中调用一次
         /// </summary>
         public void Update() {
             if (CurrentState == null || IsTerminated) {
                 return;
             }
 
-            //客户端先听取服务端权威，确保后续本地评估不会"逆驱"
+            //客户端先同步服务端权威状态，避免本地评估与服务端分叉
             if (ServerAuthoritative && VaultUtils.isClient && NetSync != null) {
                 int serverId = NetSync.ReadState(this);
                 if (serverId != CurrentState.StateId && serverId >= 0) {
@@ -198,7 +192,7 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 当前是否可作为"权威端"写出状态：服务端、单机端均算；客户端不算
+        /// 当前端是否具备状态切换权威（服务端或单人端为真，客户端在服务端权威模式下为假）
         /// </summary>
         private bool CanWriteAuthoritative() => !ServerAuthoritative || !VaultUtils.isClient;
 
@@ -225,11 +219,10 @@ namespace InnoVault.StateMachines
         }
 
         private bool TryEvaluateTransitions() {
-            //依赖<see cref="VaultStateMachineBuilder{TContext}.Build"/>已经把转移列表按"AnyState(优先级降序) → 普通转移(注册顺序)"排好
-            //因此线性扫描"第一个命中即胜"就同时满足：
-            //  1) Any-State 一定先于普通转移评估，普通转移无法覆盖任何已命中的 Any-State
-            //  2) 多条 Any-State 之间按 Priority 决出胜者（同优先级按注册顺序）
-            //  3) 多条普通转移之间按注册顺序决出胜者
+            //依赖 Build 将转移列表按 AnyState(优先级降序) -> 普通转移(注册顺序) 排好，线性扫描首个命中即可同时满足：
+            //  1) Any-State 优先于普通转移
+            //  2) 多条 Any-State 按 Priority 决出胜者（同优先级保持注册顺序）
+            //  3) 多条普通转移按注册顺序决出胜者
             Type currentType = CurrentState.GetType();
             for (int i = 0; i < Transitions.Count; i++) {
                 VaultStateTransition<TContext> t = Transitions[i];
@@ -246,8 +239,7 @@ namespace InnoVault.StateMachines
 
                 IVaultState<TContext> target = t.TargetFactory?.Invoke();
                 if (target == null) {
-                    //目标工厂未生效（例如返回 null），按"未触发"处理；继续往后扫
-                    //注意：此时不应当把 Once 标记为已触发，否则一次失败的目标构造会永久吃掉该转移
+                    //目标工厂返回 null 时按未触发处理并继续向后扫描，不提前置位 Once 标记
                     continue;
                 }
                 if (t.Once) {
@@ -280,8 +272,7 @@ namespace InnoVault.StateMachines
 
         /// <summary>
         /// 写出当前权威端的状态 ID<br/>
-        /// 当<see cref="NetSync"/>已配置但<see cref="IVaultState{TContext}.StateId"/>为负（未注册到<see cref="VaultStateRegistry{TContext}"/>）时，<br/>
-        /// 会跳过写入并打出一次警告——避免把<c>-1</c>写进<c>ai[slot]</c>导致客户端忽略状态、出现静默不同步
+        /// 当 <see cref="NetSync"/> 已配置但 <see cref="IVaultState{TContext}.StateId"/> 为负（未注册到 <see cref="VaultStateRegistry{TContext}"/>）时，跳过写入并记录警告，防止将 <c>-1</c> 写入同步槽导致客户端不同步
         /// </summary>
         private void TryWriteAuthoritativeState(IVaultState<TContext> state) {
             if (NetSync == null) {

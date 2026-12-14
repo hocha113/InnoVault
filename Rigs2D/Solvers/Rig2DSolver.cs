@@ -18,7 +18,7 @@ namespace InnoVault.Rigs2D.Solvers
     }
 
     /// <summary>
-    /// 肢体末端报告：离线检查（着地滑步、够不着目标）按它量，两骨 IK 与趾行腿都实现
+    /// 肢体末端状态报告（用于检测着地滑步与末端目标误差），两骨 IK 与趾行腿均实现此接口
     /// </summary>
     public interface IRig2DLimbReport
     {
@@ -37,8 +37,8 @@ namespace InnoVault.Rigs2D.Solvers
     }
 
     /// <summary>
-    /// 能接受受击反应的肢体求解器：反应层（<see cref="Physics.Rig2DReactions"/>）按"末端相对肢根的滞后"给它一个会弹回零的目标偏移。
-    /// 两骨 IK、三骨腿、趾行腿、指向、持械都实现；目标取自别的求解器的（握在枪杆上的手、踩在步态脚印上的腿）跟着源走，不单独受力
+    /// 支持受击反应的肢体求解器：反应层（<see cref="Physics.Rig2DReactions"/>）按末端相对肢根的滞后施加一个会回弹归零的目标偏移。
+    /// 两骨 IK、三骨腿、趾行腿、指向与持械均实现此接口；目标跟随其他求解器的肢体会随源头运动，不单独受力
     /// </summary>
     public interface IRig2DReactive
     {
@@ -62,7 +62,7 @@ namespace InnoVault.Rigs2D.Solvers
 
     /// <summary>
     /// 求解器基类：每帧在骨骼树静息传播之后运行，把自己负责的骨骼写成求解结果
-    /// <br/>契约：
+    /// <br/>实现要求：
     /// <list type="bullet">
     /// <item>求解核心禁用 <c>Main.rand</c> 与全局时钟，装饰噪声只从 <see cref="Rig2DInstance.Seed"/> / <see cref="Rig2DInstance.Time"/> 派生，各端同输入同输出</item>
     /// <item>被写入的骨骼由 <see cref="DrivenBones"/> 声明，实例据此跳过它们的静息传播并在求解后重传播其子树</item>
@@ -85,9 +85,9 @@ namespace InnoVault.Rigs2D.Solvers
         /// </summary>
         public Rig2DInstance Rig { get; internal set; }
         /// <summary>
-        /// 当前绑定的定义条目（热重载后换成新对象）。参数袋里求解器不认识的键原样保留，
-        /// 消费方自己的编舞参数可以写在同一条目里、从这里读（<c>gait.Def.GetFloat("airRunStride", 0.7f)</c>），
-        /// 与求解器参数一起热重载，不必再按名查 <c>Rig2DDefinition.Solvers</c>
+        /// 当前绑定的定义条目（热重载后替换为新对象）。参数表中求解器未使用的键会原样保留，
+        /// 调用方可将自定义参数写在同一条目中并从这里读取（例如 <c>gait.Def.GetFloat("airRunStride", 0.7f)</c>），
+        /// 随求解器参数一并热重载，无需再按名查找 <c>Rig2DDefinition.Solvers</c>
         /// </summary>
         public Solver2DDef Def { get; private set; }
         /// <summary>
@@ -127,7 +127,7 @@ namespace InnoVault.Rigs2D.Solvers
 
         /// <summary>
         /// 骨架镜像符号（+1 / −1，见 <see cref="Rig2DInstance.Mirrored"/>）：
-        /// 凡是"在父骨骼局部系里选左右"的极性参数（肘向、卷向、弓向、提示向量的侧向分量）都要乘它；
+        /// 凡是在父骨骼局部系中区分左右的极性参数（肘向、卷向、弓向、提示向量的侧向分量）都需乘以该符号；
         /// 世界系的偏好向量（重力向、膝朝上）不乘
         /// </summary>
         protected float MirrorSign => Rig?.MirrorSign ?? 1f;
@@ -208,8 +208,8 @@ namespace InnoVault.Rigs2D.Solvers
 
         /// <summary>
         /// <see cref="Enabled"/> 从假翻回真之后、本帧 <see cref="Step"/> 之前调用一次（停用期间至少跳过了一次求解）：
-        /// 带内部平滑状态的求解器在这里从骨骼<b>当前</b>位姿重新播种（停用期间这些骨可能被别的求解器或外部写接管过，
-        /// 旧状态早已过期，直接续算会从陈旧姿态猛甩过去）；默认空实现
+        /// 带内部平滑状态的求解器可在此从骨骼当前位姿重新初始化（停用期间这些骨骼可能已被其他求解器或外部逻辑改写，
+        /// 直接沿用旧状态会产生跳变）；默认空实现
         /// </summary>
         protected internal virtual void OnEnabled() { }
 

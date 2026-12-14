@@ -17,7 +17,7 @@ namespace InnoVault.Narrative.Presentation.Dialogue
         public Rectangle SpeakerRect;
         /// <summary>正文绘制区域</summary>
         public Rectangle TextRect;
-        /// <summary>「继续」提示的可点击区域</summary>
+        /// <summary>继续提示的可点击区域</summary>
         public Rectangle ContinueRect;
         /// <summary>自动播放开关的可点击区域</summary>
         public Rectangle AutoRect;

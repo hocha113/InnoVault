@@ -59,8 +59,8 @@ namespace InnoVault.TileProcessors
         /// <summary>
         /// 旧版存档的迁移暂存数据<br/>
         /// 仅当世界不存在对应的TP实体NBT文件时，由 <see cref="TileProcessorSystem.LoadWorldData"/> 将 .twld 中的老存档标签填入，
-        /// 并在 <see cref="LoadWorldTileProcessor"/> 消费后清空<br/>
-        /// 常规的TP数据读取已不再依赖此缓存，而是在消费点通过 <see cref="TryReadSavedTPData"/> 实时读取NBT文件
+        /// 并在 <see cref="LoadWorldTileProcessor"/> 读取后清空<br/>
+        /// 常规的TP数据读取不再依赖此缓存，而是在读取时通过 <see cref="TryReadSavedTPData"/> 直接读取NBT文件
         /// </summary>
         public static TagCompound ActiveWorldTagData { get; internal set; }
         /// <summary>
@@ -526,7 +526,7 @@ namespace InnoVault.TileProcessors
                 return null;
             }
 
-            //在消费点实时读取当前世界的TP数据集，不再依赖预先填充的静态缓存：
+            //直接读取当前世界的TP数据集，不依赖预先填充的静态缓存：
             //前置的 VaultSave.LoadenWorld 握手保证了备份修复已完成，且 TagCache 使得这里通常是缓存命中
             TagCompound tag = null;
             if (TryReadSavedTPData(out TagCompound fileTag)) {
@@ -699,10 +699,10 @@ namespace InnoVault.TileProcessors
 
         /// <summary>
         /// 实时读取当前世界已保存的TP数据集，即 <see cref="SaveWorld.SaveTPDataPath"/> 指向的NBT根标签<br/>
-        /// 读取经由 <see cref="TagCache"/> 缓存，重复调用通常不会产生磁盘I/O，且自带 .bak 兜底恢复<br/>
+        /// 读取经由 <see cref="TagCache"/> 缓存，重复调用通常不会产生磁盘I/O，主文件损坏时自动从 .bak 备份恢复<br/>
         /// 注意事项：<br/>
         /// 1. 返回的是缓存持有的活引用，调用方不应修改其内容<br/>
-        /// 2. 读取到的是最近一次落盘的快照，而非世界的实时运行状态<br/>
+        /// 2. 读取到的是最近一次写入磁盘的快照，而非世界的实时运行状态<br/>
         /// 3. 仅在单人或服务端环境有效，多人客户端的TP数据来自网络同步，本地没有对应文件
         /// </summary>
         /// <param name="tag">输出读取到的根标签，失败时为 <see langword="null"/></param>

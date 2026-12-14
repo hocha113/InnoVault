@@ -43,8 +43,8 @@ namespace InnoVault.Rigs2D.Data
     }
 
     /// <summary>
-    /// 一个通道组在招式里的时间轴差异：整体领先（负为落后）、个别段加减帧、个别段换缓动。
-    /// 同一张姿态表按身体分节错开时间取样，就是「下盘领先、躯干次之、手臂按主时间、武器最后甩到」
+    /// 一个通道组在招式中的时间轴差异：整体领先（负为落后）、个别段增减帧或替换缓动。
+    /// 使同一份姿态表可按身体部位错开时间采样（例如下盘领先、躯干次之、手臂按主时间、武器滞后）
     /// </summary>
     public sealed class Move2DGroup
     {
@@ -130,8 +130,8 @@ namespace InnoVault.Rigs2D.Data
     }
 
     /// <summary>
-    /// 强调包络：以某组时间轴上某段的结束为原点、按 <see cref="Span"/> 帧归一，按曲线给若干通道叠加量。
-    /// 甩过头（<c>whip</c>，方向随该段挥向）与出手后沉胯（<c>sinDecay</c>）都是它
+    /// 强调包络：以指定通道组时间轴上某段的结束为原点、按 <see cref="Span"/> 帧归一化，按曲线向若干通道叠加增量。
+    /// 常用于过冲回弹（<c>whip</c>，方向随该段挥向）与发力后的缓冲下沉（<c>sinDecay</c>）
     /// </summary>
     public sealed class Move2DAccent
     {
@@ -238,7 +238,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public List<Move2DArc> Arcs { get; } = [];
         /// <summary>
-        /// 强调包络（甩过头、沉胯一类），按表内顺序在弧线之后叠加
+        /// 强调包络（如过冲回弹、缓冲下沉等），按表内顺序在弧线之后叠加
         /// </summary>
         public List<Move2DAccent> Accents { get; } = [];
         /// <summary>

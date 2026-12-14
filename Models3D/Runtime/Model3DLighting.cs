@@ -30,7 +30,7 @@ namespace InnoVault.Models3D.Runtime
     /// <summary>
     /// Models3D 的光照配置，是 <see cref="Microsoft.Xna.Framework.Graphics.BasicEffect"/> 现有能力的简洁封装
     /// <br/>包含 3 盏定向光 + ambient + emissive + specular power
-    /// <br/>注意：当前实现仅消费 BasicEffect 支持的字段，未来可能扩充点光数组、阴影贴图引用等
+    /// <br/>注意：当前实现仅使用 BasicEffect 支持的字段，未来可能扩充点光数组、阴影贴图引用等
     /// <br/>使用模式：
     /// <list type="bullet">
     ///     <item>不设置任何东西：使用 <see cref="Model3DRenderer.GlobalLighting"/> 的默认值，效果与 <see cref="Microsoft.Xna.Framework.Graphics.BasicEffect.EnableDefaultLighting"/> 一致</item>
@@ -79,7 +79,7 @@ namespace InnoVault.Models3D.Runtime
 
         /// <summary>
         /// 创建一份与 <see cref="Microsoft.Xna.Framework.Graphics.BasicEffect.EnableDefaultLighting"/> 完全一致的预设
-        /// <br/>方便开发者在已有"经典三点光"基础上做局部覆盖
+        /// <br/>方便开发者在经典三点光基础上做局部覆盖
         /// </summary>
         public static Model3DLightingConfig CreateDefault() {
             //数值取自 XNA/MonoGame BasicEffect.EnableDefaultLighting() 的实现
@@ -110,7 +110,7 @@ namespace InnoVault.Models3D.Runtime
 
         /// <summary>
         /// 把当前配置浅拷贝到 <paramref name="dst"/>，主要用于把 <see cref="Model3DRenderer.GlobalLighting"/>
-        /// 或实例 Override 拷到渲染器内部的 scratch，再让订阅者安全 mutate
+        /// 或实例 Override 拷到渲染器内部的 scratch，供订阅者安全修改
         /// </summary>
         /// <param name="dst">目标配置，不能为空</param>
         public void CopyTo(Model3DLightingConfig dst) {
@@ -129,7 +129,7 @@ namespace InnoVault.Models3D.Runtime
     /// <summary>
     /// 每实例光照解析回调，订阅 <see cref="Model3DRenderer.ResolveLighting"/> 时使用
     /// <br/>传入的 <paramref name="config"/> 已包含 <see cref="Model3DInstance.LightingOverride"/> 或
-    /// <see cref="Model3DRenderer.GlobalLighting"/> 的拷贝，按需 mutate 即可生效
+    /// <see cref="Model3DRenderer.GlobalLighting"/> 的拷贝，按需修改即可生效
     /// <br/>该回调在每帧的每个可见实例绘制前都会被调用，请保持轻量
     /// </summary>
     /// <param name="instance">即将绘制的 3D 实例</param>

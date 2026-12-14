@@ -5,7 +5,7 @@ namespace InnoVault.Narrative.Services
 {
     /// <summary>
     /// 叙事框架的服务定位入口。框架内部只依赖这些接口，<br/>
-    /// 消费模组通过设置这些属性（或 <see cref="UseHost"/>）注入自己的实现<br/>
+    /// 接入模组通过设置这些属性（或 <see cref="UseHost"/>）注入自己的实现<br/>
     /// 默认情况下进度走内存实现、奖励不发放（只展示），保证框架单独可运行
     /// </summary>
     public static class NarrativeServices
@@ -13,7 +13,7 @@ namespace InnoVault.Narrative.Services
         /// <summary>叙事进度存储，默认内存实现</summary>
         public static INarrativeProgressStore Progress { get; set; } = new MemoryNarrativeProgressStore();
 
-        /// <summary>对话历史存储，默认内存实现（落盘由框架 <c>NarrativeHistorySave</c> 承担）</summary>
+        /// <summary>对话历史存储，默认内存实现（磁盘持久化由框架 <c>NarrativeHistorySave</c> 承担）</summary>
         public static INarrativeHistoryStore History { get; set; } = new MemoryNarrativeHistoryStore();
 
         /// <summary>奖励发放服务，默认 <see langword="null"/>（奖励弹窗只展示不发放）</summary>

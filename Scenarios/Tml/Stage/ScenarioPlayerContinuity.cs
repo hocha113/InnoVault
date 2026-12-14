@@ -58,8 +58,8 @@ namespace InnoVault.Scenarios
             player.grappling[0] = -1;
             player.grapCount = 0;
             player.pulley = false;
-            //倒下期间被带走时，原版进世界会按“距上次存档过了多久”扣复活倒计时，扣到零就直接改回活着（不派发复活钩子）。
-            //这个时刻记到以后去，那一步就什么都不做：倒计时原样带到新舞台，复活由抵达流程或倒计时自己走完，钩子照常派发。这个字段只在那一处读取，存角色时写的是当时的时刻
+            //死亡期间被带入新舞台时，原版进世界会按“距上次存档经过的时间”扣减复活倒计时，归零后会直接置活且不派发复活钩子。
+            //将该时间戳推后至未来以跳过该扣减，保留原倒计时交由抵达流程或正常倒计时复活。此字段仅在此处读取，存角色时会写入当前时间
             player.lastTimePlayerWasSaved = DateTime.UtcNow.AddDays(1).ToBinary();
             if (player.whoAmI == Main.myPlayer) {
                 Main.npcChatText = string.Empty;

@@ -19,9 +19,8 @@ namespace InnoVault.Narrative.Core
     }
 
     /// <summary>
-    /// 功能弹窗载荷基类。弹窗本身只是"展示 + 解析"通道，真正的副作用（如发放物品）<br/>
-    /// 由载荷在 <see cref="OnClaimed"/> 中委托给宿主注入的服务执行，框架不直接处理业务逻辑<br/>
-    /// 这使奖励只是众多弹窗形态中的一种，而不是被写死的"礼物盒"
+    /// 功能弹窗载荷基类。弹窗负责展示与交互结算，具体副作用（如发放物品）<br/>
+    /// 由载荷在 <see cref="OnClaimed"/> 中委托给宿主注入的服务执行，框架不耦合具体业务逻辑
     /// </summary>
     public abstract class PopupPayload
     {

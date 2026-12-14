@@ -6,7 +6,7 @@ using Terraria.Audio;
 namespace InnoVault.Narrative.Core
 {
     /// <summary>
-    /// 节点类型，显式标记取代旧实现里靠"是否含回调 / 选项"推断特殊节点的脆弱做法
+    /// 叙事节点类型
     /// </summary>
     public enum NodeKind
     {
@@ -68,7 +68,7 @@ namespace InnoVault.Narrative.Core
     }
 
     /// <summary>
-    /// 定时设置，用于"限时对话"与"限时选择"。计时由运行时统一推进，不散落到各 UI 控件
+    /// 定时设置，用于限时对话与限时选择。计时由运行时统一推进，不散落到各 UI 控件
     /// </summary>
     public sealed class TimedSettings
     {
@@ -120,7 +120,7 @@ namespace InnoVault.Narrative.Core
     }
 
     /// <summary>
-    /// 叙事节点基类。所有具体节点都是不可变的"构建期数据"，运行期状态由 <see cref="NarrativeSession"/> 单独持有
+    /// 叙事节点基类。节点仅保存构建期数据，运行期状态由 <see cref="NarrativeSession"/> 单独持有
     /// </summary>
     public abstract class NarrativeNode
     {
@@ -133,8 +133,8 @@ namespace InnoVault.Narrative.Core
         /// <summary>离开该节点时的宿主回调</summary>
         public Action OnExit { get; set; }
         /// <summary>
-        /// 为 true 时，即使存在 <see cref="OnEnter"/> / <see cref="OnExit"/>，"跳过至下一停顿点"也可飞过本节点<br/>
-        /// 默认 false：有回调仍按原语义挡 Skip。仅换脸等装饰性回调需要显式打开
+        /// 为 true 时，即使存在 <see cref="OnEnter"/> / <see cref="OnExit"/>，跳过操作也可略过本节点<br/>
+        /// 默认 false（存在回调时会暂停跳过），仅换脸等纯视觉回调需要显式打开
         /// </summary>
         public bool AllowSkipThrough { get; set; }
     }
@@ -148,7 +148,7 @@ namespace InnoVault.Narrative.Core
         public CharacterId Speaker { get; set; }
         /// <summary>表情</summary>
         public ExpressionId Expression { get; set; }
-        /// <summary>已本地化的文本（本地化是消费者职责，框架只接收最终字符串）</summary>
+        /// <summary>已本地化的文本（由调用方完成本地化，框架只接收最终字符串）</summary>
         public string Text { get; set; }
         /// <summary>定时设置，<see langword="null"/> 表示普通对话</summary>
         public TimedSettings Timed { get; set; }

@@ -111,7 +111,7 @@ namespace InnoVault.Narrative.Presentation.Popups
             HandleInput(session);
         }
 
-        /// <summary>每帧更新弹窗入场缩放与内容出现进度，consumer 可覆写以自定义动画</summary>
+        /// <summary>每帧更新弹窗入场缩放与内容出现进度，子类可覆写以自定义动画</summary>
         protected virtual void UpdatePresentationState() {
             State.Timer++;
             State.Alpha = NarrativePanelMotion.ResolveAlpha(MotionProgress, NarrativePanelMotion.Profile.Popup);
@@ -133,11 +133,11 @@ namespace InnoVault.Narrative.Presentation.Popups
             Skin.Update(Layout);
         }
 
-        /// <summary>解析弹窗锚点；consumer 可覆写以匹配 ADV 面板奖励定位</summary>
+        /// <summary>解析弹窗锚点，子类可覆写以自定义定位方式</summary>
         protected virtual Vector2 ResolvePopupAnchor(PopupPayload payload)
             => PanelAnchorResolver.AboveDialogue(Skin.PanelSize.Y + 24f);
 
-        /// <summary>处理点击领取或关闭，consumer 可覆写以扩展输入逻辑</summary>
+        /// <summary>处理点击领取或关闭，子类可覆写以扩展输入逻辑</summary>
         protected virtual void HandleInput(NarrativeSession session) {
             Point mouse = new(Main.mouseX, Main.mouseY);
             State.Hover = Layout.PanelRect.Contains(mouse);

@@ -16,7 +16,7 @@ namespace InnoVault.Scenarios
     }
 
     //一处原版接管（IL 或绕行）。失败只关闭这一项：记录警告、转储 IL，依赖它的规则退化为原版行为，
-    //不抛异常——IL 回调里的异常会被 tML 包成 ILPatchFailureException，让 InnoVault 与所有依赖它的模组一起加载失败
+    //不抛异常，因为 IL 回调里的异常会被 tML 包成 ILPatchFailureException，让 InnoVault 与所有依赖它的模组一起加载失败
     internal abstract class ScenarioTakeover
     {
         internal abstract string Name { get; }

@@ -12,7 +12,7 @@ namespace InnoVault.Rigs2D.Solvers
     /// <br/>掌骨 / 趾的角度有两个来源，按 <see cref="Auto"/> 混合：
     /// <list type="bullet">
     /// <item>显式：<see cref="Pastern"/>（腕 → 掌球）/ <see cref="Toe"/>（掌球 → 趾尖）两个朝向系世界角，姿态库里直接写</item>
-    /// <item>程序：支撑期（<see cref="Swing"/> &lt; 0）掌骨从静息方向朝"掌球 → 肩髋"偏 <c>lean</c> 份、趾取站立角；
+    /// <item>程序：支撑期（<see cref="Swing"/> &lt; 0）掌骨从静息方向朝掌球指向肩髋的方向偏 <c>lean</c> 份、趾取站立角；
     /// 摆越期（<see cref="Swing"/> 0~1）按 <c>flick</c> 关键帧翻卷，首尾两端接支撑规则，离地与触地都不跳</item>
     /// </list>
     /// 参数：<c>bendSign</c> 1、<c>lean</c> 0.5、<c>flick</c> <c>[[w, 掌角°, 趾角°], …]</c>（按写出的度数直线插值，不走最短弧：
@@ -168,7 +168,7 @@ namespace InnoVault.Rigs2D.Solvers
             maxRelative = def.GetAngle("maxRelative", MathHelper.Pi);
             targetIndex = def.GetInt("targetIndex", 0);
 
-            //静息世界角（朝右、根朝向 0）：掌骨指向掌球，"上" = 反过来指向腕
+            //静息世界角（朝右、根朝向 0）：掌骨指向掌球，向上方向即反向指向腕部
             restPastern = Canon(DefChainDir(bones[2]));
             restUp = restPastern - MathHelper.Pi;
             restToe = hasToe ? Canon(DefChainDir(bones[3])) : restPastern;
@@ -318,7 +318,7 @@ namespace InnoVault.Rigs2D.Solvers
             Vector2 pDir = new(MathF.Cos(pasternW), MathF.Sin(pasternW));
             Vector2 goal = ball - pDir * bp;
 
-            //两骨解析 IK（同 TwoBoneIK 的无平滑口味）
+            //两骨解析 IK（对应 TwoBoneIK 的无平滑模式）
             Vector2 d = goal - hip;
             float len = d.Length();
             Vector2 dN = len > 0.001f ? d / len : RestForward(0);

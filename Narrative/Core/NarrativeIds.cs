@@ -1,9 +1,8 @@
 namespace InnoVault.Narrative.Core
 {
     /// <summary>
-    /// 角色标识符。用于把"角色身份"与"显示名 / 立绘"解耦，<br/>
-    /// 取代旧式把说话者名字直接当立绘键、用空格后缀区分表情的脆弱写法<br/>
-    /// 支持与 <see cref="string"/> 的隐式互转，因此内容作者可以直接写字符串字面量
+    /// 角色标识符，用于将角色身份与显示名、立绘解耦<br/>
+    /// 支持与 <see cref="string"/> 的隐式互转，内容作者可直接传入字符串字面量
     /// </summary>
     public readonly record struct CharacterId(string Value)
     {
@@ -15,7 +14,7 @@ namespace InnoVault.Narrative.Core
         public static implicit operator CharacterId(string value) => new(value ?? string.Empty);
         /// <summary>隐式转换为字符串</summary>
         public static implicit operator string(CharacterId id) => id.Value ?? string.Empty;
-        /// <summary>构造带模组前缀的角色 id（推荐消费者使用）</summary>
+        /// <summary>构造带模组前缀的角色 id（推荐模组使用）</summary>
         public static CharacterId ForMod(string modName, string name) => new($"{modName}/{name}");
         /// <inheritdoc/>
         public override string ToString() => Value ?? string.Empty;
@@ -52,7 +51,7 @@ namespace InnoVault.Narrative.Core
         public static implicit operator StyleId(string value) => new(string.IsNullOrEmpty(value) ? Default.Value : value);
         /// <summary>隐式转换为字符串</summary>
         public static implicit operator string(StyleId id) => id.Value ?? Default.Value;
-        /// <summary>构造带模组前缀的样式 id（推荐消费者使用）</summary>
+        /// <summary>构造带模组前缀的样式 id（推荐模组使用）</summary>
         public static StyleId ForMod(string modName, string name) => new($"{modName}/{name}");
         /// <inheritdoc/>
         public override string ToString() => Value ?? Default.Value;

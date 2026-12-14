@@ -7,8 +7,8 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 悬链：从锚（首节静息近端）到 <see cref="Target"/> 沿一条下垂的二次贝塞尔弧把 N 节铺开——链越松垂度越大，拉满自然绷直；
-    /// 可选绷直颤动（拉满瞬间链条打的那个战栗）。吊挂的工具 / 铰链 / 缆绳一类"两端受控、中间只管垂"的链用它
+    /// 悬链：从锚（首节静息近端）到 <see cref="Target"/> 沿下垂的二次贝塞尔弧将 N 节展开（链越松垂度越大，拉满时自然绷直），
+    /// 并支持绷直瞬间的高频微颤。适用于吊挂部件、铰链或缆绳等两端受控、中段自然下垂的链式结构
     /// <br/>骨骼：<c>[link1 … linkN]</c>；各节长按弧上等分弦长写入（贴图用 <c>Axis</c> 拉伸即可）
     /// <br/>参数：<c>restLength</c>（链的松弛长度，像素；缺省 = 节静息长和 × <c>restFactor</c> 1.18）、<c>sagBase</c> 10、<c>sagGain</c> 0.55、<c>sagMax</c> 120、
     /// <c>sagDir</c> (0, 1)（垂向，世界系）、<c>vibrateAmp</c> 6、<c>vibrateFreq</c> 62（rad/s）

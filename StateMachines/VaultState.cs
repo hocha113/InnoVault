@@ -9,9 +9,8 @@ namespace InnoVault.StateMachines
     public abstract class VaultState<TContext> : IVaultState<TContext>
     {
         /// <summary>
-        /// 进入状态后已经过的逻辑帧数（每次<see cref="OnUpdate"/>自增1，<see cref="OnEnter"/>会清零）<br/>
-        /// 仅是本地驱动量，<b>不</b>随网络同步，多人模式下客户端与服务端可能短暂不一致——<br/>
-        /// 不要依赖它做关键攻击判定，攻击触发条件请放到服务端逻辑或写入<see cref="VaultStateMachine{TContext}.Blackboard"/>
+        /// 进入状态后经过的逻辑帧数（每次 <see cref="OnUpdate"/> 自增 1，<see cref="OnEnter"/> 清零）<br/>
+        /// 仅在本地维护，不随网络同步，多人模式下客户端与服务端可能短暂不一致；关键攻击触发条件应由服务端判定或通过 <see cref="VaultStateMachine{TContext}.Blackboard"/> 同步
         /// </summary>
         public int Timer { get; protected set; }
         /// <summary>

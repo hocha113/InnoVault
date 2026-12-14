@@ -10,12 +10,12 @@ namespace InnoVault.Rigs2D.Solvers
     public delegate bool Rig2DGroundProbe(Vector2 from, Vector2 dir, float maxDistance, out Vector2 hit);
 
     /// <summary>
-    /// 步态用的地面探测原件：物块射线（游戏宿主分部 <c>TileProbe</c>）、高度函数适配、平地
+    /// 步态内置地面探测实现：物块射线（游戏运行时分部 <c>TileProbe</c>）、高度函数适配与水平地面
     /// </summary>
     public static partial class Rig2DGround
     {
         /// <summary>
-        /// 宿主默认探测：游戏里是物块射线（4 像素步进），离线宿主由 <see cref="Rig2DPlatform.GroundProbe"/> 给；都没有时探不到地
+        /// 平台默认探测：由 <see cref="Rig2DPlatform.GroundProbe"/> 提供（游戏中默认为 4 像素步进物块射线），未配置时始终返回未命中
         /// </summary>
         public static bool DefaultProbe(Vector2 from, Vector2 dir, float maxDistance, out Vector2 hit) {
             Rig2DGroundProbe probe = Rig2DPlatform.GroundProbe;
@@ -27,7 +27,7 @@ namespace InnoVault.Rigs2D.Solvers
         }
 
         /// <summary>
-        /// 用"(x, 参考 y) → 地面 y"的高度函数适配成探测器（只支持竖直向下的探测方向）
+        /// 将 (x, 参考 y) → 地面 y 的高度函数适配为探测器（仅支持竖直向下的探测方向）
         /// </summary>
         public static Rig2DGroundProbe FromHeight(Func<float, float, float> groundAt) {
             if (groundAt == null) {
@@ -42,7 +42,7 @@ namespace InnoVault.Rigs2D.Solvers
         }
 
         /// <summary>
-        /// 平地探测（图鉴舞台里的一条虚拟沙线）
+        /// 固定水平地面探测
         /// </summary>
         public static Rig2DGroundProbe Flat(float groundY) {
             return (Vector2 from, Vector2 dir, float maxDistance, out Vector2 hit) => {

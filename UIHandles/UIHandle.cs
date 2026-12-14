@@ -20,23 +20,23 @@ namespace InnoVault.UIHandles
         #region 生命周期事件
 
         /// <summary>
-        /// 当UI被请求打开时触发，<b>在<see cref="OnOpen"/>调用之前</b><br/>
+        /// 当UI被请求打开时触发，在<see cref="OnOpen"/>调用之前<br/>
         /// 用于外部订阅打开请求（例如统计、保存上次状态等）
         /// </summary>
         public event Action<UIHandle> OnOpening;
         /// <summary>
-        /// 当UI被请求打开时触发，<b>在<see cref="OnOpen"/>与<see cref="OpenSound"/>之后</b><br/>
-        /// 用于外部订阅"已经成功完成打开流程"的时机
+        /// 当UI打开完成后触发，在<see cref="OnOpen"/>与<see cref="OpenSound"/>之后<br/>
+        /// 用于外部订阅打开完成事件
         /// </summary>
         public event Action<UIHandle> OnOpened;
         /// <summary>
-        /// 当UI被请求关闭时触发，<b>在<see cref="OnClose"/>调用之前</b><br/>
+        /// 当UI被请求关闭时触发，在<see cref="OnClose"/>调用之前<br/>
         /// 用于外部订阅关闭请求
         /// </summary>
         public event Action<UIHandle> OnClosing;
         /// <summary>
-        /// 当UI被请求关闭时触发，<b>在<see cref="OnClose"/>与<see cref="CloseSound"/>之后</b><br/>
-        /// 用于外部订阅"已经成功完成关闭流程"的时机
+        /// 当UI关闭完成后触发，在<see cref="OnClose"/>与<see cref="CloseSound"/>之后<br/>
+        /// 用于外部订阅关闭完成事件
         /// </summary>
         public event Action<UIHandle> OnClosed;
 
@@ -52,7 +52,7 @@ namespace InnoVault.UIHandles
         private bool _inLifecycleTransition;
 
         /// <summary>
-        /// UI是否处于"已打开"状态<br/>
+        /// UI是否处于打开状态<br/>
         /// 注意：刚关闭后<see cref="OpenProgress"/>仍可能大于0用于播放淡出动画，<br/>
         /// 此时<see cref="IsOpen"/>已经为<see langword="false"/>，请使用<see cref="IsClosing"/>判断该过渡
         /// </summary>
@@ -168,7 +168,7 @@ namespace InnoVault.UIHandles
                 _isOpen = false;
                 OpenProgress.TweenTo(0f);
 
-                //关闭时强制结束拖拽，避免重新打开后出现"幽灵拖拽"
+                //关闭时强制结束拖拽，避免重新打开后仍处于拖拽状态
                 ForceEndDrag(nameof(Close));
 
                 InvokeLifecycleEvent(OnClosing, nameof(OnClosing));
@@ -198,7 +198,7 @@ namespace InnoVault.UIHandles
 
         /// <summary>
         /// 立即将<see cref="OpenProgress"/>设为目标值，跳过过渡动画<br/>
-        /// 通常用于场景切换或加载完成后避免一次"突然滑入"
+        /// 通常用于场景切换或加载完成后避免不必要的过渡动画
         /// </summary>
         public void SnapOpenProgress() => OpenProgress.Snap(_isOpen ? 1f : 0f);
 
@@ -284,13 +284,13 @@ namespace InnoVault.UIHandles
         /// <summary>
         /// 是否启用拖拽，默认<see langword="false"/><br/>
         /// 启用后基类会监听<see cref="DragMouseButton"/>的按下/释放，自动维护<see cref="IsDragging"/>并实时更新<see cref="DrawPosition"/><br/>
-        /// 同一时刻只允许一个UI处于拖拽状态，由<see cref="CurrentDragOwner"/>裁决
+        /// 同一时刻只允许一个UI处于拖拽状态，由<see cref="CurrentDragOwner"/>记录当前持有者
         /// </summary>
         public virtual bool CanDrag => false;
 
         /// <summary>
         /// 拖拽使用的鼠标按键，默认<see cref="MouseButtonType.Right"/><br/>
-        /// 与游戏内大多数UI的"右键拖动面板"约定保持一致
+        /// 与游戏内大多数UI右键拖动面板的习惯一致
         /// </summary>
         public virtual MouseButtonType DragMouseButton => MouseButtonType.Right;
 
@@ -373,7 +373,7 @@ namespace InnoVault.UIHandles
         /// 负责推进基类内置的悬停判定、拖拽、ESC关闭、<see cref="OpenProgress"/>动画和<see cref="GlobalTimer"/><br/>
         /// 该方法不打算被子类直接调用，但被声明为<see langword="protected"/>+<see langword="virtual"/>以便完全自定义场景下覆盖
         /// </summary>
-        /// <param name="frames">本帧代表多少个"60FPS 帧"，用于驱动帧率无关的动画</param>
+        /// <param name="frames">本帧等效的 60FPS 帧数，用于驱动帧率无关的动画</param>
         protected internal virtual void BuiltinPreUpdate(float frames) {
             //自动维护 UIHitBox 与悬停判定
             if (AutoUpdateHitBox && Size != Vector2.Zero) {
@@ -404,9 +404,9 @@ namespace InnoVault.UIHandles
 
         /// <summary>
         /// 每帧由<see cref="UIHanderElementUpdate"/>在用户的<see cref="Update"/>之后、<see cref="Draw"/>之前调用<br/>
-        /// 负责推进依赖"用户 Update 后才确定"的状态量，目前仅有<see cref="HoverProgress"/>
+        /// 负责推进依赖用户<see cref="Update"/>结果的动画状态，目前仅有<see cref="HoverProgress"/>
         /// </summary>
-        /// <param name="frames">本帧代表多少个"60FPS 帧"，用于驱动帧率无关的动画</param>
+        /// <param name="frames">本帧等效的 60FPS 帧数，用于驱动帧率无关的动画</param>
         protected internal virtual void BuiltinPostUpdate(float frames) {
             HoverProgress.TweenTo(hoverInMainPage ? 1f : 0f);
             HoverProgress.Update(frames);

@@ -55,14 +55,14 @@ namespace InnoVault.Scenarios
         //VaultNetwork 读完 MessageType 之后交到这里
         internal static void Handle(BinaryReader reader, int whoAmI) {
             ScenarioNetOp op = (ScenarioNetOp)reader.ReadByte();
-            //场景消息引发的物块改动（服务器执行请求时场景自己的搭建、客户端镜像的钩子）是场景代码在做，不算在发包的玩家头上
+            //场景消息引发的物块改动（例如服务器搭建或客户端镜像回调）属于场景逻辑，不记作发包玩家的操作
             ScenarioNetContext.Leave();
             ScenarioDirector.HandleNet(op, reader, whoAmI);
         }
     }
 
-    //正在处理的网络包来自谁。物块钩子没有“是谁干的”这个参数：服务器靠它把客户端发来的改动算到那个玩家头上，
-    //客户端靠它认出服务器已经裁决过、只需照做的改动
+    //当前正在处理的网络包发送方。原版物块钩子不传玩家参数，服务器借此关联发起改动的玩家，
+    //客户端借此识别已由服务器下发的权威改动
     internal static class ScenarioNetContext
     {
         //存的是发送方 + 1，缺省的 0 表示不在处理网络包
@@ -81,8 +81,8 @@ namespace InnoVault.Scenarios
 
     internal sealed class ScenarioNetContextSystem : ModSystem
     {
-        //每个网络包开始处理时记下来源。唯一会丢弃的包：服务器已经换了舞台、而客户端还没回报卸载完旧舞台的这段时间里，
-        //它发来的原版游戏包。那些包说的是旧舞台里的事（物块改动、弹幕、对 NPC 的伤害），按坐标与槽位套到新舞台上就是破坏
+        //记录每个网络包的来源。在服务器已切换舞台、但该客户端尚未回报卸载旧舞台期间，
+        //丢弃其发来的旧舞台原版游戏包（物块改动、弹幕、NPC 伤害等），避免旧坐标与旧槽位污染新舞台
         public override bool HijackGetData(ref byte messageType, ref BinaryReader reader, int playerNumber) {
             if (Main.netMode == NetmodeID.Server && ScenarioDirector.IsLeavingStage(playerNumber)) {
                 if (Netplay.Clients[playerNumber].State != 10) {
@@ -98,7 +98,7 @@ namespace InnoVault.Scenarios
         }
 
         //与舞台无关、换舞台途中也要收下的包：模组包与 tML 自己的包（这里无从判断它们的内容，场景框架自己的消息也在其中），
-        //以及只描述玩家自身的包（外观与名字、物品栏、生命、魔力、增益、装备方案）——丢掉后者会让服务器上这个玩家的副本过时
+        //以及只描述玩家自身的包（外观与名字、物品栏、生命、魔力、增益、装备方案），丢掉后者会让服务器上这个玩家的副本过时
         private static bool SurvivesStageChange(byte messageType) => messageType >= MessageID.InGameChangeConfig
             || messageType is MessageID.SyncPlayer or MessageID.SyncEquipment or MessageID.PlayerLifeMana
                 or MessageID.PlayerMana or MessageID.PlayerBuffs or MessageID.SyncLoadout;

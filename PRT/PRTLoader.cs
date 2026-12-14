@@ -115,8 +115,8 @@ namespace InnoVault.PRT
                 _prtPool[i] = [];
             }
 
-            //初始化分层渲染桶，并把旧公开字段（PRT_AlphaBlend_Draw 等）指向默认层的桶以保持向后兼容
-            //渲染时机由 PRTRenderHandle 通过 RenderHandleLoader 的多个钩子触发，不再注册 On_Main.DrawInfernoRings
+            //初始化分层渲染桶，并将兼容字段（PRT_AlphaBlend_Draw 等）指向默认层的桶
+            //渲染时机由 PRTRender 通过 RenderHandleLoader 的各阶段钩子触发
             PRTRender.Initialize();
         }
 
@@ -223,9 +223,9 @@ namespace InnoVault.PRT
         /// 公开出口<see cref="GetPRTInstance{T}"/>/<see cref="GetPRTInstance(int)"/>/<see cref="BasePRT.Clone"/>始终返回全新对象，不参与池化
         /// </summary>
         /// <remarks>
-        /// 与<see cref="TryReturnToPool"/>配合实现"出池<c>_fromPool=true</c> / 在池<c>_fromPool=false</c>"的两态机
+        /// 与<see cref="TryReturnToPool"/>配合维护对象池状态：出池时 <c>_fromPool=true</c>，归池后 <c>_fromPool=false</c>
         /// 取出时必须把<see cref="BasePRT._fromPool"/>设回 <see langword="true"/>，
-        /// 否则该实例死亡时会被当作"非池来源"丢弃给GC，破坏复用语义
+        /// 否则该实例死亡时会被视为非池对象丢弃给 GC，无法再次复用
         /// </remarks>
         private static BasePRT Spawn(int id) {
             BasePRT template = PRT_IDToInstances[id];
@@ -235,7 +235,7 @@ namespace InnoVault.PRT
                 if (last >= 0) {
                     BasePRT pooled = bucket[last];
                     bucket.RemoveAt(last);
-                    //从池中取出后即视为"在用中"，归还时再切回 false——保证"在池"与"在用"互斥
+                    //取出时置为 true，归还时置回 false，确保同一实例不会重复入池
                     pooled._fromPool = true;
                     return pooled;
                 }
@@ -251,7 +251,7 @@ namespace InnoVault.PRT
         /// <summary>
         /// 内部回收接口：将一个已死亡的<see cref="BasePRT"/>实例放回所属类型的池中
         /// 仅当实例确实来自池系统（<see cref="BasePRT._fromPool"/>为<see langword="true"/>）且未超过池容量上限时执行
-        /// 调用<see cref="BasePRT.Reset"/>清理实例字段使其回到接近"全新"的状态供后续<see cref="Spawn(int)"/>复用
+        /// 调用<see cref="BasePRT.Reset"/>重置实例字段，供后续<see cref="Spawn(int)"/>复用
         /// </summary>
         /// <remarks>
         /// 防御性把<see cref="BasePRT._fromPool"/>置回 <see langword="false"/>后再 <see cref="List{T}.Add"/>，
@@ -272,7 +272,7 @@ namespace InnoVault.PRT
                 //池满：保持 _fromPool=true 不变（此实例本帧反正会被GC回收，不影响下一次循环）
                 return;
             }
-            //先切到"在池"态再 Reset/Add：哪怕 Reset 抛异常，已切的状态也能阻止二次入池
+            //先置为 false 再执行 Reset/Add，即使 Reset 抛出异常也能避免二次入池
             particle._fromPool = false;
             particle.Reset();
             bucket.Add(particle);
@@ -286,7 +286,7 @@ namespace InnoVault.PRT
         /// <summary>
         /// 根据指定的粒子绘制模式，返回对应的粒子实例列表
         /// 兼容性入口：返回的是 <see cref="PRTRenderLayer.BeforeInfernoRings"/> 默认层中对应 <paramref name="drawMode"/> 的桶
-        /// 这与历史单层渲染时的语义一致；若需访问其它层级的桶请直接使用 <see cref="PRTRender"/> 接口
+        /// 若需访问其它层级的桶请直接使用 <see cref="PRTRender"/> 接口
         /// </summary>
         /// <param name="drawMode">指定的粒子绘制模式 <see cref="PRTDrawModeEnum"/></param>
         /// <returns>与指定绘制模式对应的粒子实例列表，如果模式未定义则返回 null</returns>
@@ -304,12 +304,12 @@ namespace InnoVault.PRT
         /// </summary>
         /// <remarks>
         /// <para>
-        /// <b>不推荐直接调用此方法</b><br/>
+        /// 不推荐直接调用此方法<br/>
         /// 此接口接受一个由外部自行构造的实例，绕过了 <see cref="Spawn(int)"/> 的对象池与工厂委托路径，
         /// 导致每次生成都会触发 GC 分配，无法享受 <see cref="BasePRT.CanPool"/> 和 <see cref="PRT_TypeToFactory"/> 带来的复用优化
         /// </para>
         /// <para>
-        /// <b>推荐用法：</b>改用 <see cref="NewParticle{T}(Vector2, Vector2, Color, float)"/> 系列方法，
+        /// 推荐用法：改用 <see cref="NewParticle{T}(Vector2, Vector2, Color, float)"/> 系列方法，
         /// 它们内部经由 <see cref="Spawn(int)"/> 分发，自动命中对象池。如有额外字段需要初始化，
         /// 请在 <see cref="BasePRT"/> 子类上定义链式 <c>Configure(...)</c> 方法并在生成后调用：
         /// <code>
@@ -350,12 +350,12 @@ namespace InnoVault.PRT
         /// </summary>
         /// <remarks>
         /// <para>
-        /// <b>不推荐直接调用此方法</b><br/>
+        /// 不推荐直接调用此方法<br/>
         /// 此接口接受一个由外部自行构造的实例，绕过了 <see cref="Spawn(int)"/> 的对象池与工厂委托路径，
         /// 导致每次生成都会触发 GC 分配，无法享受 <see cref="BasePRT.CanPool"/> 和 <see cref="PRT_TypeToFactory"/> 带来的复用优化
         /// </para>
         /// <para>
-        /// <b>推荐用法：</b>改用 <see cref="NewParticle{T}(Vector2, Vector2, Color, float)"/> 系列方法，
+        /// 推荐用法：改用 <see cref="NewParticle{T}(Vector2, Vector2, Color, float)"/> 系列方法，
         /// 它们内部经由 <see cref="Spawn(int)"/> 分发，自动命中对象池。如有额外字段需要初始化，
         /// 请在 <see cref="BasePRT"/> 子类上定义链式 <c>Configure(...)</c> 方法并在生成后调用：
         /// <code>
@@ -590,7 +590,7 @@ namespace InnoVault.PRT
             }
 
             //手写双指针剔除非活跃粒子，并把可池化的实例归还池系统
-            //相比 RemoveAll(lambda) 省去委托分配、避免 null 比较，并把"回收"合并到这一次扫描里
+            //相比 RemoveAll(lambda) 省去委托分配，并将对象池回收合并到同一次扫描
             List<BasePRT> list = PRT_InGame_World_Inds;
             int write = 0;
             for (int read = 0; read < list.Count; read++) {
@@ -668,7 +668,7 @@ namespace InnoVault.PRT
         /// <summary>
         /// 所有PRT的绘制更新都在这里
         /// 兼容性入口：现在 PRT 的渲染由 <see cref="PRTRender"/> 在 <see cref="RenderHandles.RenderHandleLoader"/> 的多个钩子上分层触发
-        /// 此方法转发到 <see cref="PRTRender.DrawAll"/>，一次性绘制所有层级，供旧调用方仍可手动触发
+        /// 此方法转发到 <see cref="PRTRender.DrawAll"/>，一次性绘制所有层级，供手动触发绘制时使用
         /// </summary>
         /// <param name="spriteBatch"></param>
         public static void Draw(SpriteBatch spriteBatch) => PRTRender.DrawAll(spriteBatch);

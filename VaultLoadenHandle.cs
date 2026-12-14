@@ -12,7 +12,7 @@ namespace InnoVault
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>工作流程</b>
+    /// 工作流程
     /// <list type="bullet">
     ///   <item>加载器实例在模块启动时自动创建并注册到<see cref="VaultLoadenHandleManager"/></item>
     ///   <item>在资源加载阶段，系统根据成员类型和标签匹配加载器</item>
@@ -42,13 +42,16 @@ namespace InnoVault
         /// <br/>若返回<see langword="true"/>，系统会自动将数组类型的成员列表加载
         /// </summary>
         public virtual bool SupportArrayLoading => true;
+
+        /// <summary>探测按序号自动计数的数组成员，原始文件类型可重写此方法以检查文件扩展名</summary>
+        public virtual bool Exists(Mod mod, string path) => mod.HasAsset(path);
         /// <summary>
         /// 是否在专用服务器上也执行加载
         /// <br/>默认<see langword="false"/>：如图像、特效、声音等一般只有客户端需要的资源，在服务器上不存在
-        /// <br/>如果"服务器共用的资源"（加载器是架构类、配置表或者可控数据等），请写为<see langword="true"/>。
-        /// 这样在 <c>PostSetupContent</c> 进行同一轮 <see cref="VaultLoadenAttribute"/> 扫描，
-        /// 但只会跳过标记了服务器的成员，让这些成员在服务器上保持默认值
-        /// <br/>若写为真：实现时请自己保证 <see cref="HandleLoad"/> 在 <c>Main.dedServ</c> 下不调用 GPU 资源或 <c>Assets.Request</c>
+        /// <br/>如果属于服务端与客户端共用的数据资产（如骨架定义、配置表等），请重写为<see langword="true"/>；
+        /// 专用服务器在 <c>PostSetupContent</c> 执行同一轮 <see cref="VaultLoadenAttribute"/> 扫描时，
+        /// 只会加载此类成员，跳过其余客户端专用资源并使其保持默认值
+        /// <br/>若返回<see langword="true"/>，实现时请确保 <see cref="HandleLoad"/> 在 <c>Main.dedServ</c> 下不调用 GPU 资源或 <c>Assets.Request</c>
         /// </summary>
         public virtual bool LoadOnServer => false;
         /// <summary>

@@ -65,6 +65,7 @@ namespace InnoVault.Models3D.Gltf
                 doc.Materials.Add(new GltfMaterial {
                     Name = obj.GetString("name"),
                     DoubleSided = obj.GetBool("doubleSided", false),
+                    AlphaMode = obj.GetString("alphaMode"),
                     BaseColorFactor = pbr.GetFloatArray("baseColorFactor", 4),
                     BaseColorTextureIndex = pbr.GetObject("baseColorTexture").GetInt("index", -1),
                     SpecGlossDiffuseFactor = specGloss.GetFloatArray("diffuseFactor", 4),
@@ -197,11 +198,11 @@ namespace InnoVault.Models3D.Gltf
             return doc;
         }
 
-        //当前导入器已经能消费（或确认无副作用）的 glTF 扩展白名单
+        //当前导入器已支持（或可安全忽略）的 glTF 扩展白名单
         private static bool IsSupportedExtension(string name) {
             switch (name) {
                 case "KHR_materials_pbrSpecularGlossiness":   //在 GltfMaterial 中读 diffuseTexture/diffuseFactor
-                case "KHR_materials_emissive_strength":       //emissive 暂不消费但不影响其他通路
+                case "KHR_materials_emissive_strength":       //emissive 暂不启用，不影响其他材质属性
                     return true;
                 default:
                     return false;
@@ -238,9 +239,10 @@ namespace InnoVault.Models3D.Gltf
     {
         public string Name;
         public bool DoubleSided;
+        public string AlphaMode;
         public float[] BaseColorFactor;
         public int BaseColorTextureIndex;
-        //KHR_materials_pbrSpecularGlossiness 扩展中 diffuse 的 4 维 RGBA 因子，主要用作贴图缺失时的兜底颜色
+        //KHR_materials_pbrSpecularGlossiness 扩展中 diffuse 的 4 维 RGBA 因子，主要用作贴图缺失时的回退颜色
         public float[] SpecGlossDiffuseFactor;
         //KHR_materials_pbrSpecularGlossiness.diffuseTexture.index，未设置为 -1
         public int SpecGlossDiffuseTextureIndex;

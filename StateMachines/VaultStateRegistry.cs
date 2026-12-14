@@ -5,14 +5,14 @@ using System.Linq.Expressions;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 每个<typeparamref name="TContext"/>对应一份的"ID ↔ 状态工厂"注册表<br/>
-    /// 内容由<see cref="VaultStateMachineLoader"/>在<c>LoadData</c>阶段扫描<see cref="VaultStateAttribute"/>填充<br/>
-    /// 也支持运行时手动调用<see cref="Register(int, Type, Func{IVaultState{TContext}})"/>注入不依赖反射的工厂（例如带闭包参数的特殊用例）
+    /// 每个 <typeparamref name="TContext"/> 对应的状态 ID 与工厂注册表<br/>
+    /// 默认由 <see cref="VaultStateMachineLoader"/> 在 <c>LoadData</c> 阶段扫描 <see cref="VaultStateAttribute"/> 自动填充，<br/>
+    /// 也可在运行时调用 <see cref="Register(int, Type, Func{IVaultState{TContext}})"/> 手动注册自定义工厂
     /// </summary>
     /// <typeparam name="TContext">状态机上下文类型</typeparam>
     public static class VaultStateRegistry<TContext>
     {
-        //此处使用泛型静态，每个 TContext 是独立的存储。"清空所有泛型注册表"由 VaultStateRegistryManager 维护
+        //每个泛型实参各自持有独立静态存储，由 VaultStateRegistryManager 统一负责卸载清理
         private static readonly Dictionary<int, Func<IVaultState<TContext>>> _idToFactory = [];
         private static readonly Dictionary<Type, int> _typeToId = [];
         private static bool _registeredWithManager;
@@ -110,9 +110,7 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 清空当前注册表。仅供<see cref="VaultStateRegistryManager"/>在卸载时调用，业务代码不应直接使用<br/>
-        /// 同时重置<c>_registeredWithManager</c>，确保下次<see cref="Register(int, Type, Func{IVaultState{TContext}})"/>能够<br/>
-        /// 重新登记到 Manager 的清理列表中——这让 Hot Reload 行为在多次卸载/重载循环中保持一致
+        /// 清空当前注册表（仅供 <see cref="VaultStateRegistryManager"/> 在卸载时调用），同时重置 <c>_registeredWithManager</c> 以保证重新加载后再次登记清理回调
         /// </summary>
         internal static void Clear() {
             _idToFactory.Clear();

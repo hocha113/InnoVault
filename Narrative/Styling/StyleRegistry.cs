@@ -29,7 +29,7 @@ namespace InnoVault.Narrative.Styling
             }
         }
 
-        /// <summary>注册对话框皮肤（推荐消费者使用带模组前缀的重载）</summary>
+        /// <summary>注册对话框皮肤（推荐模组使用带模组前缀的重载）</summary>
         public static void RegisterDialogue(string modName, string styleName, DialogueSkin skin)
             => RegisterDialogue(StyleId.ForMod(modName, styleName), skin);
 
@@ -42,7 +42,7 @@ namespace InnoVault.Narrative.Styling
             }
         }
 
-        /// <summary>注册选择框皮肤（推荐消费者使用带模组前缀的重载）</summary>
+        /// <summary>注册选择框皮肤（推荐模组使用带模组前缀的重载）</summary>
         public static void RegisterChoice(string modName, string styleName, ChoiceSkin skin)
             => RegisterChoice(StyleId.ForMod(modName, styleName), skin);
 
@@ -55,7 +55,7 @@ namespace InnoVault.Narrative.Styling
             }
         }
 
-        /// <summary>注册弹窗皮肤（推荐消费者使用带模组前缀的重载）</summary>
+        /// <summary>注册弹窗皮肤（推荐模组使用带模组前缀的重载）</summary>
         public static void RegisterPopup(string modName, string styleName, PopupSkin skin)
             => RegisterPopup(StyleId.ForMod(modName, styleName), skin);
 
@@ -68,7 +68,7 @@ namespace InnoVault.Narrative.Styling
             }
         }
 
-        /// <summary>注册 backlog 皮肤（推荐消费者使用带模组前缀的重载）</summary>
+        /// <summary>注册 backlog 皮肤（推荐模组使用带模组前缀的重载）</summary>
         public static void RegisterBacklog(string modName, string styleName, BacklogSkin skin)
             => RegisterBacklog(StyleId.ForMod(modName, styleName), skin);
 
@@ -80,7 +80,7 @@ namespace InnoVault.Narrative.Styling
             RegisterBacklog(id, backlog);
         }
 
-        /// <summary>一次注册同一模组前缀下的整套皮肤（推荐消费者使用）</summary>
+        /// <summary>一次注册同一模组前缀下的整套皮肤（推荐模组使用）</summary>
         public static void RegisterSet(string modName, string styleName, DialogueSkin dialogue = null, ChoiceSkin choice = null, PopupSkin popup = null, BacklogSkin backlog = null)
             => RegisterSet(StyleId.ForMod(modName, styleName), dialogue, choice, popup, backlog);
 
@@ -100,7 +100,7 @@ namespace InnoVault.Narrative.Styling
         public static BacklogSkin GetBacklog(StyleId id)
             => _backlog.TryGetValue(id, out var skin) ? skin : _defaultBacklog;
 
-        /// <summary>清空消费者注册的皮肤（卸载时调用），内置默认皮肤始终可用</summary>
+        /// <summary>清空外部注册的皮肤（卸载时调用），内置默认皮肤始终可用</summary>
         internal static void Clear() {
             _dialogue.Clear();
             _choice.Clear();

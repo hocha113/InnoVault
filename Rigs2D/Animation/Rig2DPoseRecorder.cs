@@ -7,10 +7,10 @@ using System.Collections.Generic;
 namespace InnoVault.Rigs2D.Animation
 {
     /// <summary>
-    /// 位姿录制：把实例每帧的程序化解算结果换算成各骨骼的局部量（旋转 / 偏移 / 骨长）写进关键帧片段，
-    /// 让 IK / 步态 / 弹簧跑出来的动作可以被"冻结"成 clip 回放、导出 JSON、再手工修键
-    /// <br/>用法：<c>Record(rig)</c> 每帧在 <c>rig.Step()</c> 之后调一次，<c>Finish()</c> 取片段；
-    /// 回放时把被录骨骼的求解器 <c>Enabled = false</c>（或用 <see cref="Rig2DClipPlayer.SetBoneWeight"/> 压掉程序化）
+    /// 位姿录制：将实例每帧的程序化解算结果换算为各骨骼的局部量（旋转 / 偏移 / 骨长）写入关键帧片段，
+    /// 使 IK / 步态 / 弹簧产生的动作可以固化为片段回放、导出 JSON 并手工微调
+    /// <br/>用法：每帧在 <c>rig.Step()</c> 之后调用一次 <c>Record(rig)</c>，结束时调用 <c>Finish()</c> 获取片段；
+    /// 回放时将被录骨骼的求解器 <c>Enabled</c> 设为 <see langword="false"/>（或通过 <see cref="Rig2DClipPlayer.SetBoneWeight"/> 覆盖程序化权重）
     /// </summary>
     public sealed class Rig2DPoseRecorder
     {

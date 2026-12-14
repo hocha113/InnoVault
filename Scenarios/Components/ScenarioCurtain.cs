@@ -6,10 +6,10 @@ using Terraria.GameContent;
 namespace InnoVault.Scenarios
 {
     /// <summary>
-    /// 转场幕布组件：换舞台前幕布合上（离场），存盘、生成、读档期间由加载画面接着盖住，抵达后幕布拉开（入场）<br/>
-    /// 用哪一方的幕布：进入场景用目标场景的，返回主世界用离开的那个场景的，两个场景舞台之间用目标的；那一方没挂时用缺省值
-    /// （黑色，合上与拉开各 <see cref="DefaultFrames"/> 帧）。合上与拉开都设为 0 时关闭幕布，加载期间显示原版加载文字<br/>
-    /// 离场期间锁住玩家输入、拒绝新的场景请求；玩家在离场期间死亡时取消这次换舞台并拉开幕布
+    /// 转场幕布组件：换舞台前合上幕布（离场），存盘、生成、读档期间由加载画面衔接遮盖，抵达后拉开幕布（入场）<br/>
+    /// 选择规则：进入场景用目标场景的幕布，返回主世界用离开场景的幕布，场景间互切用目标场景的；未挂载时使用默认黑色幕布（合上与拉开各 <see cref="DefaultFrames"/> 帧）。
+    /// 合上与拉开帧数均设为 0 时关闭幕布，加载期间显示原版加载文字<br/>
+    /// 离场期间锁定玩家输入并拒绝新的场景请求；若后端检查未通过则取消本次换舞台并拉开幕布
     /// </summary>
     public class ScenarioCurtain : ScenarioComponent
     {
@@ -26,8 +26,8 @@ namespace InnoVault.Scenarios
         public Color Color { get; init; } = Color.Black;
 
         /// <summary>
-        /// 幕布是否有合上或拉开的过程（至少一边的帧数大于 0）。两边都是 0 时幕布不出现，加载期间显示原版加载文字。
-        /// 节点自身的开关是 <see cref="ScenarioNode.Enabled"/>：停用的幕布节点等于没挂，换舞台时用缺省幕布
+        /// 幕布是否启用了合上或拉开过渡（至少一侧帧数大于 0）。两侧均为 0 时不显示幕布，加载期间显示原版文字。
+        /// 节点自身受 <see cref="ScenarioNode.Enabled"/> 控制：停用的幕布节点视作未挂载，回退使用默认幕布
         /// </summary>
         public bool HasFrames => CloseFrames > 0 || OpenFrames > 0;
 

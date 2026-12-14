@@ -30,7 +30,7 @@ namespace InnoVault.Vectors
         public int Count => count;
         /// <summary>基础点列</summary>
         public ReadOnlySpan<Vector2> Base => new(baseline, 0, count);
-        /// <summary>抖动后的点列，直接喂 <c>DrawStroke</c> / <see cref="VectorPen"/>；未重掷过时等于 <see cref="Base"/></summary>
+        /// <summary>抖动后的点列，可直接传给 <c>DrawStroke</c> / <see cref="VectorPen"/>；未重掷过时等于 <see cref="Base"/></summary>
         public ReadOnlySpan<Vector2> Points => new(jittered, 0, count);
 
         /// <summary>创建一条空的抖动点列</summary>

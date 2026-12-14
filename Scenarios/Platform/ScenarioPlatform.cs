@@ -12,8 +12,8 @@ namespace InnoVault.Scenarios
         Server,
     }
 
-    //场景核心与宿主之间的全部接缝：网络身份与网络收发、日志、换舞台后端与区域还原后端
-    //核心只经这里接触宿主，游戏里由 Scenarios/Tml 的分部实现在静态构造时装好，未装配的项都有无害的缺省行为
+    //场景核心与宿主平台之间的桥接层：网络角色与收发、日志、换舞台后端与区域还原后端
+    //核心仅通过此处访问宿主，游戏运行时由 Scenarios/Tml 分部类在静态构造中装配，未装配项均有无害默认行为
     internal static partial class ScenarioPlatform
     {
         //缺省为空，换舞台请求返回 StageBackendUnavailable
@@ -70,16 +70,16 @@ namespace InnoVault.Scenarios
         //缺省丢弃
         internal static Action<string> InfoSink { get; set; }
 
-        //会话期间锁定的网络身份，由导演层在会话开始时写入、结束时清空。客户端掉线后宿主立刻变回单人身份，
-        //而镜像的停用钩子那之后才执行：它们必须仍然认得自己是客户端，不能把只该在裁决端做的事做一遍
+        //会话期间锁定的网络角色，由导演层在会话开始时写入、结束时清空。客户端断线后宿主会立刻切回单人模式，
+        //但镜像停用钩子在其后才执行，因此需要保持客户端角色，避免误执行仅限权威端的逻辑
         internal static ScenarioNetRole? SessionRole { get; set; }
 
-        //宿主此刻的网络身份，不看会话锁定的值
+        //宿主当前的网络角色（不读取会话锁定值）
         internal static ScenarioNetRole HostNetRole => NetRoleSource?.Invoke() ?? ScenarioNetRole.SinglePlayer;
 
         internal static ScenarioNetRole NetRole => SessionRole ?? HostNetRole;
 
-        //单人与服务器：场景树在这一端裁决并执行
+        //单人与服务器为权威端
         internal static bool IsAuthority => NetRole != ScenarioNetRole.Client;
 
         internal static bool IsServer => NetRole == ScenarioNetRole.Server;
@@ -102,7 +102,7 @@ namespace InnoVault.Scenarios
 
         void Restore(ScenarioRestore restore, ScenarioTransition transition);
 
-        //（客户端）服务器已经写回这片范围并重发了区块，本端善后：刷新地图，把被埋住的本地玩家挪出来
+        //（客户端）服务器写回该区域并重发区块后，本地刷新地图并避免玩家卡入实体物块
         void Settle(ScenarioRestore restore);
     }
 

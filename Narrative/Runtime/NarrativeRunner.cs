@@ -192,7 +192,7 @@ namespace InnoVault.Narrative.Runtime
             }
             SafeInvoke(session.OnCompleted, $"scenario '{session.Key}' completion callback");
 
-            //每段对话完成后落盘一次，降低崩溃 / 异常退出导致历史丢失的风险
+            //每段对话完成后保存一次，降低崩溃或异常退出导致历史丢失的风险
             NarrativeHistory.Save();
 
             if (!string.IsNullOrEmpty(session.RequestedScenario)) {

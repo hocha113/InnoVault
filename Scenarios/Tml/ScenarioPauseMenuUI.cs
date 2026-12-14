@@ -11,7 +11,7 @@ using Terraria.ID;
 namespace InnoVault.Scenarios
 {
     //暂停菜单旁的返回按钮：当前舞台场景挂了 PauseMenuReturn 时，设置窗口打开期间画在窗口下方；去哪里、怎么发起由那个组件决定。
-    //原版设置窗口左列的条目数与缩放数组是写死的，往里插一项要改好几处常量；这里不动窗口本身，按钮独立成一块，挨着窗口底边
+    //原版设置窗口左列的条目数与缩放数组为固定常量，往里插一项要改好几处；这里不动窗口本身，按钮独立成一块，挨着窗口底边
     //（窗口尺寸对照 Terraria/IngameOptions.cs Draw：内容区 670×480、居中、四周各留 20 像素）
     internal sealed class ScenarioPauseMenuUI : UIHandle
     {

@@ -5,9 +5,9 @@ namespace InnoVault.Cinematics
 {
     /// <summary>
     /// 由若干轨道组成的演出时间轴
-    /// <br/>时钟两种：缺省内部时钟逐帧 +1（<see cref="HoldWhile"/> 为真时停、<see cref="AddWait"/> 的门没开时停）；
+    /// <br/>时钟两种：缺省内部时钟逐帧 +1（<see cref="HoldWhile"/> 为真或 <see cref="AddWait"/> 条件未满足时暂停）；
     /// <see cref="UseClock"/> 换成外部时钟后每帧直接读外部帧号（例如 Boss 已同步的入场计时：顿帧时它停，演出跟着停；
-    /// 联机各端读同一个同步量，演出节拍对齐）。事件轨道按"帧号越过即触发"，外部时钟跳帧也不会漏
+    /// 联机各端读同一个同步量，演出节拍对齐）。事件轨道按帧号越过即触发，外部时钟跳帧也不会漏
     /// </summary>
     public sealed class CutsceneTimeline
     {
@@ -45,9 +45,9 @@ namespace InnoVault.Cinematics
         public CutsceneTimeline AddEvent(int tick, Action<CutsceneContext> action) => Add(new EventTrack(tick, action));
 
         /// <summary>
-        /// 在 <paramref name="tick"/> 设一道门：内部时钟走到这一帧后停住，直到 <paramref name="until"/> 为真（斧落地、法相躺稳），
-        /// 或等满 <paramref name="timeout"/> 帧（超时调 <paramref name="onTimeout"/>，演出照常往下走——前置条件过期时的退路）。
-        /// 停住期间各轨道仍按这一帧更新（镜头照常跟随）。外部时钟下门不起作用（节拍由时钟的主人决定）
+        /// 在 <paramref name="tick"/> 设置等待点：内部时钟走到这一帧后暂停，直到 <paramref name="until"/> 为真（例如实体落地或动作就位），
+        /// 或等满 <paramref name="timeout"/> 帧（超时后调用 <paramref name="onTimeout"/> 并继续推进，避免前置条件失效时卡死）。
+        /// 等待期间各轨道仍按当前帧更新（镜头照常跟随）。外部时钟下等待轨道不生效（节拍由外部时钟控制）
         /// </summary>
         public CutsceneTimeline AddWait(int tick, Func<CutsceneContext, bool> until, int timeout, Action<CutsceneContext> onTimeout = null)
             => Add(new WaitTrack(tick, until, timeout, onTimeout));
@@ -92,7 +92,7 @@ namespace InnoVault.Cinematics
             context.EndZoomFrame(zoomOwned);
         }
 
-        //当前帧有没有没开的门（会顺带推进等待计数、处理超时）
+        //当前帧是否存在未满足的等待条件（同时推进等待计数并处理超时）
         internal bool Blocked(CutsceneContext context) {
             for (int i = 0; i < waits.Count; i++) {
                 if (waits[i].Blocks(context)) {

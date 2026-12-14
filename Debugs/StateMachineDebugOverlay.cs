@@ -13,7 +13,7 @@ namespace InnoVault.Debugs
     /// <summary>
     /// 半透明状态机 / 行为树调试叠层<br/>
     /// 受<see cref="DebugSettings.StateMachineShowOverlay"/>与<see cref="DebugSettings.BehaviorTreeShowOverlay"/>控制<br/>
-    /// 通过<c>/vaultdebug</c>面板的"StateMachine"页打开/关闭；<br/>
+    /// 通过<c>/vaultdebug</c>面板的 StateMachine 页打开/关闭；<br/>
     /// 渲染内容来自<see cref="StateMachineDebugger.FormatActiveOverview"/>与<see cref="BehaviorTreeDebugger.FormatActiveOverview"/>
     /// </summary>
     internal class StateMachineDebugOverlay : UIHandle
@@ -31,7 +31,7 @@ namespace InnoVault.Debugs
         }
 
         public override void Draw(SpriteBatch spriteBatch) {
-            //StringBuilder 在 Debugger 静态方法里临时分配——overlay 仅调试时打开，性能不是首要考量
+            //StringBuilder 在 Debugger 静态方法里临时分配，overlay 仅调试时打开，性能不是首要考量
             List<string> lines = [];
             if (DebugSettings.StateMachineShowOverlay) {
                 string fsm = StateMachineDebugger.FormatActiveOverview();
@@ -70,7 +70,7 @@ namespace InnoVault.Debugs
         }
 
         private static void AppendSplit(string text, List<string> sink) {
-            //避免引入 StringSplitOptions.RemoveEmptyEntries——空行可以提示分隔不同探针
+            //避免引入 StringSplitOptions.RemoveEmptyEntries，保留空行以分隔不同探针
             string[] parts = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
             for (int i = 0; i < parts.Length; i++) {
                 if (parts[i].Length == 0 && i == parts.Length - 1) {

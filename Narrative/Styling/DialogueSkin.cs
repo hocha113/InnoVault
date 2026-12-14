@@ -12,7 +12,7 @@ namespace InnoVault.Narrative.Styling
 {
     /// <summary>
     /// 对话框皮肤。负责面板 / 立绘框的绘制以及文本配色等视觉参数，<br/>
-    /// 不持有任何剧情运行状态——状态属于 <see cref="NarrativeSession"/><br/>
+    /// 不持有任何剧情运行状态（状态归属于 <see cref="NarrativeSession"/>）<br/>
     /// 通过 <see cref="StyleRegistry"/> 以 <see cref="StyleId"/> 注册，新增主题无需改动核心
     /// </summary>
     public abstract class DialogueSkin
@@ -74,7 +74,7 @@ namespace InnoVault.Narrative.Styling
             NarrativeSkinDraw.DrawBorder(spriteBatch, frame, new Color(70, 130, 200) * alpha);
         }
 
-        /// <summary>根据输入计算本帧布局。复杂 consumer 可重写以完全接管对话框布局</summary>
+        /// <summary>根据输入计算本帧布局，子类可重写以完全接管对话框布局</summary>
         public virtual void Layout(DialogueLayoutInput input, DialogueLayoutContext context) {
             context.Font = input.Font;
             context.Portrait = input.Portrait;
@@ -165,15 +165,15 @@ namespace InnoVault.Narrative.Styling
         /// <summary>样式切换或新会话开始时重置皮肤状态</summary>
         public virtual void Reset() { }
 
-        /// <summary>自动播放提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>自动播放提示文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveAutoHint() => "Auto";
-        /// <summary>快进提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>快进提示文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveFastHint() => "Fast";
-        /// <summary>跳过提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>跳过提示文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveSkipHint() => "Skip";
-        /// <summary>继续提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>继续提示文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveContinueHint(bool hover) => ">";
-        /// <summary>Backlog（历史对话）提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>Backlog（历史对话）提示文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveBacklogHint() => "Log";
         /// <summary>是否在底部命令行展示 Backlog 按钮（与 自动 / 加速 / 跳过 同级）</summary>
         public virtual bool ShowBacklogButton => true;
@@ -347,7 +347,7 @@ namespace InnoVault.Narrative.Styling
         public virtual void PlayToggleFastSound(bool fastMode)
             => NarrativeAudioDefaults.Play(NarrativeAudioDefaults.ToggleFast(fastMode));
 
-        /// <summary>点击「跳过至下一停顿点」时播放</summary>
+        /// <summary>点击跳过按钮时播放</summary>
         public virtual void PlaySkipSound() => NarrativeAudioDefaults.Play(NarrativeAudioDefaults.Skip);
 
         /// <summary>点击 Backlog（历史对话）按钮时播放</summary>

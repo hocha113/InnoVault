@@ -10,13 +10,13 @@ namespace InnoVault.Actors
     /// <summary>
     /// <see cref="SolidActor"/> 的碰撞接入层
     /// <para>
-    /// 它本身不再挂载任何底层钩子，而是作为通用碰撞钩子 <see cref="VaultCollisionHook"/> 的一个消费者：
+    /// 通过通用碰撞钩子 <see cref="VaultCollisionHook"/> 接入碰撞系统：
     /// 注册 <see cref="TileCollisionHandler"/> / <see cref="SolidCheckHandler"/>，把每个活跃的 <see cref="SolidActor"/>
-    /// 当作一块可移动固体叠加进碰撞结果。由于玩家 / NPC / 弹幕 / 钩爪的物块碰撞最终都汇聚到被钩住的咽喉点，
+    /// 当作一块可移动固体叠加进碰撞结果。由于玩家 / NPC / 弹幕 / 钩爪的物块碰撞最终都经过这些统一入口，
     /// 它们会自动获得对 <see cref="SolidActor"/> 的碰撞响应，无需逐实体改写
     /// </para>
     /// <para>
-    /// 这里只负责"阻挡 / 是否固体"这类无状态语义；"站上去被平台带着走"这类需要实体上下文的承载逻辑由
+    /// 这里只负责阻挡与固体判定这类无状态碰撞逻辑；依赖实体上下文的玩家承载逻辑由
     /// <see cref="SolidActorPlayer"/> 处理
     /// </para>
     /// </summary>
@@ -102,7 +102,7 @@ namespace InnoVault.Actors
             }
         }
 
-        //在原版判定之后补充 SolidActor 的"是否固体"结果
+        //在原版判定之后补充 SolidActor 的固体判定结果
         private static void OnSolidCheck(in SolidCheckInfo info, ref bool result) {
             if (result) {
                 return;
@@ -134,7 +134,7 @@ namespace InnoVault.Actors
             Vector2 target = workPos + vel;
 
             if (target.X + w > bx && target.X < bx + bw && target.Y + h > by && target.Y < by + bh) {
-                //依据"当前工作位置"相对盒子的方位决定从哪个面挡住
+                //依据当前工作位置相对盒子的方位决定从哪个面挡住
                 if (workPos.Y + h <= by) {
                     //来自上方，落在顶面
                     bool passThrough = box.OneWay && box.AllowFallThrough && fallThrough && (vel.Y <= 1f || fall2);
@@ -195,7 +195,7 @@ namespace InnoVault.Actors
             return separation != Vector2.Zero;
         }
 
-        //单向平台仅在接受顶面时才算作"固体"，与原版 tileSolidTop 的语义保持一致
+        //单向平台仅在接受顶面时才算作固体，与原版 tileSolidTop 的语义保持一致
         private static bool OverlapsAnySolid(Vector2 pos, int w, int h, bool acceptTopSurfaces) {
             int count = activeSolids.Count;
             if (count == 0) {

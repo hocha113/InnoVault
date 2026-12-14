@@ -9,7 +9,7 @@ namespace InnoVault.Rigs2D.Runtime
     /// 网格件渲染器：按蒙皮表把每个顶点从各骨骼的局部坐标加权变到世界，贴上纹理画成三角形
     /// <br/>蒙皮公式：顶点 = Σ 权重 × (骨近端 + 骨轴向 × x × Scale + 骨右侧 × y × Scale × 镜像号)；
     /// 骨架镜像时网格沿骨轴翻面，与整图件的镜像规则一致。权重在加载期求好（<see cref="Mesh2DDef"/>），帧内只做加法
-    /// <br/><b>批次例外</b>：与带状件相同，网格件要在 Immediate 批次里画，本渲染器会 <c>End</c> 当前批次、
+    /// <br/>批次说明：与带状件相同，网格件需要在 Immediate 批次中绘制，本渲染器会 <c>End</c> 当前批次、
     /// 以 <see cref="Rig2DDrawContext.BatchMatrix"/> 重开，画完恢复成 Deferred / AlphaBlend / <see cref="Rig2DDrawContext.Sampler"/>；
     /// 与整图件、带状件按层序交错用 <see cref="Rig2DRenderer.DrawAll(SpriteBatch, Rig2DInstance, in Rig2DDrawContext)"/>，相邻的带状件与网格件共用一轮批次
     /// <br/><see cref="Rig2DDrawContext.RibbonBlendOverride"/> 对网格件同样生效

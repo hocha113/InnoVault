@@ -22,8 +22,8 @@ namespace InnoVault.Rigs2D.Animation
     }
 
     /// <summary>
-    /// 动画机的一层：播一个招式，或者挂一副由消费方逐帧改写的姿态
-    /// <br/>时间由消费方写入（<see cref="Time"/> = 已同步的动作计时），或开 <see cref="AutoAdvance"/> 让动画机按步长推进
+    /// 动画机的一层：播放招式，或挂载一份由调用方逐帧改写的姿态
+    /// <br/>时间可由调用方直接写入（如已同步的动作计时 <see cref="Time"/>），或开启 <see cref="AutoAdvance"/> 由动画机按步长推进
     /// </summary>
     public sealed class Rig2DAnimLayer
     {
@@ -54,7 +54,7 @@ namespace InnoVault.Rigs2D.Animation
         /// </summary>
         public float Speed { get; set; } = 1f;
         /// <summary>
-        /// 由动画机按步长推进时间（<see cref="Rig2DAnimator.Hold"/> 时不推）；缺省关，时间由消费方写
+        /// 是否由动画机按步长自动推进时间（<see cref="Rig2DAnimator.Hold"/> 时暂停推进）；默认关闭，由调用方自行写入
         /// </summary>
         public bool AutoAdvance { get; set; }
         /// <summary>
@@ -62,19 +62,19 @@ namespace InnoVault.Rigs2D.Animation
         /// </summary>
         public Rig2DMove Move { get; private set; }
         /// <summary>
-        /// 当前挂的姿态（播招式时为空）；按引用持有，消费方可逐帧改写
+        /// 当前挂载的姿态（播放招式时为空）；按引用持有，调用方可逐帧改写
         /// </summary>
         public Rig2DPose Pose { get; private set; }
         /// <summary>
-        /// 起招那刻的底姿快照（招式里的 <c>@base</c>）
+        /// 起招时刻的底姿快照（对应招式中的 <c>@base</c>）
         /// </summary>
         public Rig2DPose StartPose { get; private set; }
         /// <summary>
-        /// 本层最近一次的结果
+        /// 本层最近一次求值结果
         /// </summary>
         public Rig2DPose Result { get; private set; }
         /// <summary>
-        /// 是否在出力
+        /// 本层是否处于激活状态（正在播放招式或挂载了姿态）
         /// </summary>
         public bool Active => Move != null || Pose != null;
 
@@ -130,7 +130,7 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 停下（本层不再出力）
+        /// 停止当前播放并清空姿态引用
         /// </summary>
         public Rig2DAnimLayer Stop() {
             Move = null;
@@ -165,11 +165,11 @@ namespace InnoVault.Rigs2D.Animation
     }
 
     /// <summary>
-    /// 分层动画机：<see cref="Base"/>（消费方写的底姿，行走 / 站立 / 空中一类）→ 运动层 <see cref="Gait"/>（可空）→ 各层按顺序覆盖或加性叠加
-    /// → 交叉淡化 → 地形适配（运动层开了 <see cref="Rig2DGait.TerrainWeight"/> 时）→ 写进实例通道
-    /// <br/>交叉淡化从上一帧的<b>最终输出</b>快照（地形适配之前）淡到新结果（<see cref="CrossFade"/>，0 帧 = 硬切），<see cref="Hold"/>（顿帧）时淡化不推进
-    /// <br/>两种用法：先 <see cref="Evaluate"/> 读 <see cref="Output"/> 再 <see cref="Rig2DInstance.Step"/>（Step 不会再求一次）；
-    /// 或只 Step，动画机开着时自动求值
+    /// 分层动画机：<see cref="Base"/>（调用方写入的底姿，如站立、行走或空中）→ 运动层 <see cref="Gait"/>（可选）→ 各层按顺序覆盖或加性叠加
+    /// → 交叉淡化 → 地形适配（运动层开启 <see cref="Rig2DGait.TerrainWeight"/> 时）→ 写入实例通道
+    /// <br/>交叉淡化从上一帧的最终输出快照（地形适配之前）过渡到新结果（<see cref="CrossFade"/>，0 帧表示硬切），<see cref="Hold"/> 顿帧期间暂停推进
+    /// <br/>两种用法：先调用 <see cref="Evaluate"/> 读取 <see cref="Output"/> 再调用 <see cref="Rig2DInstance.Step"/>（Step 不会重复求值）；
+    /// 或仅调用 Step，动画机启用时自动求值
     /// </summary>
     public sealed class Rig2DAnimator
     {
@@ -189,7 +189,7 @@ namespace InnoVault.Rigs2D.Animation
         /// </summary>
         public bool Enabled { get; set; }
         /// <summary>
-        /// 底姿（消费方逐帧写）
+        /// 底姿（由调用方逐帧写入）
         /// </summary>
         public Rig2DPose Base { get; private set; }
         /// <summary>
@@ -197,11 +197,11 @@ namespace InnoVault.Rigs2D.Animation
         /// </summary>
         public Rig2DPose Output { get; private set; }
         /// <summary>
-        /// 运动层（可空）：底姿之后、各层之前写进输出
+        /// 运动层（可选）：在底姿之后、各动画层之前写入输出
         /// </summary>
         public Rig2DGait Gait { get; set; }
         /// <summary>
-        /// 最近一次"底姿 + 运动层"的结果（各层之前）；动作层起招不给起点时就拿它当 <c>@base</c>
+        /// 最近一次底姿叠加运动层的结果（各动画层之前）；动作层起招未指定起点时以它作为 <c>@base</c>
         /// </summary>
         public Rig2DPose Locomotion { get; private set; }
         /// <summary>

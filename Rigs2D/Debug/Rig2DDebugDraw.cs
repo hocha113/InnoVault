@@ -5,8 +5,8 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 调试叠层的画线原件：线段、圆、点、文字，全部以像素贴图拼出，只在开发面板打开时调用
-    /// <br/>像素贴图与文字经 <see cref="Rig2DPlatform"/> 取（游戏里是 InnoVault 占位白像素与原版描边字），离线宿主也能画骨架线
+    /// 调试叠层的画线工具：线段、圆、点、文字均由单像素贴图绘制，仅在开发面板打开时调用
+    /// <br/>像素贴图与文字经 <see cref="Rig2DPlatform"/> 获取（游戏运行时为占位白像素与原版描边字），也支持外部宿主自行提供
     /// </summary>
     public static class Rig2DDebugDraw
     {

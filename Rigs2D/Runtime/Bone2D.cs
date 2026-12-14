@@ -5,7 +5,7 @@ namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
     /// 一根骨骼的运行时世界位姿：近端位置、轴向角、有效长度
-    /// <br/>所有量都是世界坐标（像素、弧度），求解器与渲染器直接消费；Scale 已乘进 <see cref="Length"/>
+    /// <br/>所有量均为世界坐标（像素、弧度），供求解器与渲染器直接读取；Scale 已乘入 <see cref="Length"/>
     /// </summary>
     public struct Bone2D
     {
@@ -27,7 +27,7 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public readonly Vector2 Forward => new((float)Math.Cos(Dir), (float)Math.Sin(Dir));
         /// <summary>
-        /// 轴向顺时针转 90° 的单位向量（屏幕系 y 向下，即骨骼"右侧"）
+        /// 轴向顺时针转 90° 的单位向量（屏幕系 y 向下，即骨骼右侧）
         /// </summary>
         public readonly Vector2 Side => new(-(float)Math.Sin(Dir), (float)Math.Cos(Dir));
         /// <summary>

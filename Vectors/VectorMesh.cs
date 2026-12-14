@@ -7,7 +7,7 @@ namespace InnoVault.Vectors
 {
     /// <summary>
     /// CPU 侧的三角网格容器：<see cref="VertexPositionColorTexture"/> 顶点 + 16 位索引，缓冲按需增长、跨帧复用，不持有任何 GPU 资源
-    /// <br/>顶点布局与旧 <c>Trail</c> 完全一致（POSITION / COLOR0 / TEXCOORD0），现有的 vs+ps 拖尾着色器无需改动即可消费
+    /// <br/>顶点布局采用 POSITION / COLOR0 / TEXCOORD0，兼容现有的 vs+ps 拖尾着色器
     /// <br/>典型用法：每帧 <see cref="Clear"/> → 若干 <c>Append*</c> → <see cref="VectorRenderer.Draw(VectorMesh, in VectorDrawOptions)"/>
     /// </summary>
     public sealed class VectorMesh
@@ -90,7 +90,7 @@ namespace InnoVault.Vectors
         public void AppendStroke(VectorPath path, StrokeStyle style) => AppendStroke(path, style, in VectorTransform.Identity);
 
         /// <summary>
-        /// 直接描一条输出空间的折线（旧 <c>Trail.TrailPositions</c> 一类逐帧变化的点列走这里，无需先构造 <see cref="VectorPath"/>）
+        /// 直接描一条输出空间的折线（适合逐帧变化的拖尾点列，无需先构造 <see cref="VectorPath"/>）
         /// <br/>宽度 / 颜色函数的 t 按点列自身的弧长归一：<c>points[0]</c> 处为 0，<c>points[^1]</c> 处为 1
         /// </summary>
         public void AppendStroke(ReadOnlySpan<Vector2> points, StrokeStyle style, bool closed = false) {
@@ -138,7 +138,7 @@ namespace InnoVault.Vectors
         }
 
         /// <summary>
-        /// 追加一段 A→B 的定宽条带：u 沿 A(0)→B(1)，v 横跨，与旧手写 <c>VertexPositionColorTexture[4]</c> 光束写法等价
+        /// 追加一段 A→B 的定宽条带：u 沿 A(0)→B(1)，v 横跨条带宽度
         /// </summary>
         public void AppendBeam(Vector2 start, Vector2 end, float width, Color color) {
             Vector2 dir = end - start;

@@ -53,21 +53,20 @@ namespace InnoVault.Models3D.Runtime
         public Matrix View { get; }
 
         /// <summary>
-        /// 当前帧使用的正交投影矩阵
+        /// 当前帧使用的投影矩阵，默认正交，自定义相机可为透视
         /// </summary>
         public Matrix Projection { get; }
 
         /// <summary>
         /// 已解析完成的光照配置（<see cref="Model3DInstance.LightingOverride"/> 或全局配置 的 scratch 副本，
         /// 并经过 <see cref="Model3DRenderer.ResolveLighting"/> 订阅者的修改）
-        /// <br/>对自定义 shader 可用作"读取已确定的方向光参数"的来源，
+        /// <br/>自定义 shader 可从中读取已确定的方向光参数，
         /// 通过 <see cref="Model3DRenderer.ApplyLighting"/> 写入任意 <see cref="IEffectLights"/>
         /// </summary>
         public Model3DLightingConfig Lighting { get; }
 
         /// <summary>
-        /// 当前实例是否被分到了透明桶
-        /// <br/>由桶分类的结果，反映"渲染时是否使用 alpha blend / 只读深度"等约束
+        /// 分组回调表示当前分组是否走透明路径；实例回调表示是否含任一透明分组
         /// </summary>
         public bool IsTransparent { get; }
 
@@ -99,7 +98,7 @@ namespace InnoVault.Models3D.Runtime
         }
 
         /// <summary>
-        /// 在已有上下文的基础上"换一个 group"，便于渲染器在实例级上下文上派生 group 级上下文
+        /// 基于当前上下文替换 mesh group 与材质，便于渲染器在实例级上下文上派生 group 级上下文
         /// </summary>
         /// <param name="group">新的 mesh group</param>
         /// <param name="material">新的材质</param>
@@ -111,14 +110,17 @@ namespace InnoVault.Models3D.Runtime
 
     /// <summary>
     /// 可选的渲染状态覆盖配置
-    /// <br/>每个字段为 <see langword="null"/> 表示"沿用更外层的默认值"；不为 <see langword="null"/> 时覆盖
+    /// <br/>每个字段为 <see langword="null"/> 表示沿用更外层的默认值；不为 <see langword="null"/> 时覆盖
     /// <br/>解析顺序：实例覆盖 → 材质覆盖 → 桶/实例 bool 字段决定的默认
     /// <br/>注意：若设置 <see cref="Blend"/> 为非 <see cref="BlendState.Opaque"/> 值，对应实例会被自动归入透明桶
     /// </summary>
     public sealed class Model3DRenderState
     {
+        /// <summary>复制覆盖配置，保留 GPU 状态对象的引用。</summary>
+        public Model3DRenderState Clone() => (Model3DRenderState)MemberwiseClone();
+
         /// <summary>
-        /// 混合状态覆盖；<see langword="null"/> 沿用桶级（不透明桶为 <see cref="BlendState.Opaque"/>，透明桶为 <see cref="BlendState.NonPremultiplied"/>）
+        /// 混合状态覆盖。默认不透明用 Opaque，透明 BasicEffect 用 AlphaBlend，自定义透明 Effect 按直通道颜色混合
         /// </summary>
         public BlendState Blend;
         /// <summary>
@@ -141,7 +143,7 @@ namespace InnoVault.Models3D.Runtime
         public bool ForcesTransparentBucket => Blend != null && Blend != BlendState.Opaque;
 
         /// <summary>
-        /// 把"实例覆盖 → 材质覆盖 → 默认"这一链路解析后的最终状态应用到 GraphicsDevice
+        /// 将按实例覆盖、材质覆盖与默认顺序解析后的最终状态应用到 GraphicsDevice
         /// <br/>任意层级为 <see langword="null"/> 都会被跳过，最终使用默认值
         /// </summary>
         public static void ApplyResolved(GraphicsDevice gd
@@ -171,7 +173,7 @@ namespace InnoVault.Models3D.Runtime
     }
 
     /// <summary>
-    /// 自定义 Effect 提供者；适合"跨实例可复用"的 shader 封装
+    /// 自定义 Effect 提供者，适合跨实例复用的 shader 封装
     /// <br/>例如：一个 <c>HologramEffectProvider</c> 实现，可以被多个 boss 实例共享，
     /// 每帧由 <see cref="Resolve"/> 返回同一份 <see cref="Effect"/>，再由 <see cref="Configure"/> 写不同的实例参数
     /// </summary>
@@ -184,17 +186,16 @@ namespace InnoVault.Models3D.Runtime
         Effect Resolve(in Model3DDrawContext ctx);
 
         /// <summary>
-        /// 在每个 group 绘制前调用，负责把 World / View / Projection / 自定义参数写入 <paramref name="effect"/>
-        /// <br/>当渲染器使用自定义 <see cref="Effect"/>（非 <see cref="BasicEffect"/>）时，
-        /// 渲染器自身不会自动写入 World/View/Proj 与光照参数，全部由本方法负责
+        /// 仅当该提供者的 Resolve 返回值被选用时调用，负责写入自定义参数
+        /// <br/>实现 IEffectMatrices 的 Effect 会在此之前被写入矩阵
         /// </summary>
         /// <param name="ctx">当前绘制上下文</param>
-        /// <param name="effect">由 <see cref="Resolve"/> 返回（或上一级解析得到）的 Effect 实例</param>
+        /// <param name="effect">由本提供者的 <see cref="Resolve"/> 返回的 Effect 实例</param>
         void Configure(in Model3DDrawContext ctx, Effect effect);
     }
 
     /// <summary>
-    /// 配置 Effect 参数的轻量回调；适合"一次性使用"的场景，无需写一个 Provider 类
+    /// 配置 Effect 参数的轻量回调，适合单次使用的场景，无需单独定义 Provider 类
     /// <br/>调用时机：每个 group 绘制前；调用顺序：实例级 → 材质级（实例级先调，材质级再调）
     /// </summary>
     /// <param name="ctx">当前绘制上下文</param>

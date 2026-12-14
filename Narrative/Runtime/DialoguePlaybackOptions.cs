@@ -1,7 +1,7 @@
 namespace InnoVault.Narrative.Runtime
 {
     /// <summary>
-    /// 对话播放参数：打字速度、自动播放、快进等。这些都是<b>运行时策略</b>，<br/>
+    /// 对话播放参数：打字速度、自动播放、快进等，均属于运行时策略，<br/>
     /// 由 <see cref="NarrativeSession"/> 统一推进，不散落到各 UI 控件
     /// </summary>
     public sealed class DialoguePlaybackOptions

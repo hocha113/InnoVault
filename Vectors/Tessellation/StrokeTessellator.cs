@@ -7,9 +7,9 @@ namespace InnoVault.Vectors.Tessellation
 {
     /// <summary>
     /// 折线 → 描边三角网格：接头（平均 / 尖接 / 圆接 / 斜接）、端帽（平 / 方 / 圆 / 箭头，贴图端帽只收集印章交给调用方）、弧长窗口、长段细分、虚线切片、拉伸或平铺 UV、逐点宽度与颜色（含 <see cref="VectorPaint"/>）
-    /// <br/>预处理流水线：变换 → 弧长窗口裁剪 → 去重 → <see cref="StrokeStyle.MaxSegmentLength"/> 细分 → 虚线切片成若干「片」；每片各自生成条带与端帽
+    /// <br/>预处理流水线：变换 → 弧长窗口裁剪 → 去重 → <see cref="StrokeStyle.MaxSegmentLength"/> 细分 → 虚线切分为若干片段；每片各自生成条带与端帽
     /// <br/>所有暂存缓冲为静态复用，只允许在渲染线程调用，且宽度 / 颜色函数内不得再发起描边（DEBUG 下有重入断言）
-    /// <br/>约定：<c>normal = (-tangent.Y, tangent.X)</c>，法线正侧 v = 0、负侧 v = 1（<see cref="StrokeStyle.FlipV"/> 交换，颜色函数的 side 与 v 同值同翻），与旧 <c>Trail</c> 一致
+    /// <br/>约定：<c>normal = (-tangent.Y, tangent.X)</c>，法线正侧 v = 0、负侧 v = 1（<see cref="StrokeStyle.FlipV"/> 交换，颜色函数的 side 与 v 同值同翻）
     /// </summary>
     internal static class StrokeTessellator
     {
@@ -540,7 +540,7 @@ namespace InnoVault.Vectors.Tessellation
                             patIdx = (patIdx + 1) % patLen;
                             remain = MathF.Max(dash[patIdx % dash.Length], 0f);
                             if (remain <= 1e-6f) {
-                                //连续零长：避免死循环，强制吃掉本段剩余
+                                //连续零长：避免死循环，强制消耗完本段剩余长度
                                 remain = MathF.Max(segLen - s, 1e-3f);
                             }
                         }
@@ -550,7 +550,7 @@ namespace InnoVault.Vectors.Tessellation
                     }
                 }
             }
-            //路径在实段内结束时这一片才是真末端；在空段内结束则与「在空段内开始」对称，没有任何一片是路径末端
+            //路径在实段内结束时这一片才是真末端；在空段内结束则与在空段内开始对称，没有任何一片是路径末端
             if (open) {
                 Close(true);
             }
@@ -688,7 +688,7 @@ namespace InnoVault.Vectors.Tessellation
                 Vector2 off = nrm * hw;
                 Vector2 pa = p + off;
                 Vector2 pb = p - off;
-                //side 与 v 同步翻转：旧 Trail 翻转时把翻转后的 uv 一并交给颜色函数
+                //side 与 v 同步翻转，颜色函数收到翻转后的横向坐标
                 int a = mesh.AddVertex(pa, Col(style, t, v0, pa), new Vector2(u, v0));
                 int b = mesh.AddVertex(pb, Col(style, t, v1, pb), new Vector2(u, v1));
                 sideA.Add(a);

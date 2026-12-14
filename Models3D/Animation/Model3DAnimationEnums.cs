@@ -1,5 +1,14 @@
 namespace InnoVault.Models3D.Animation
 {
+    /// <summary>动画的时间来源。两种模式均在绘制前按需采样姿态。</summary>
+    public enum AnimationUpdateMode
+    {
+        /// <summary>由渲染器自动推进时间。</summary>
+        Automatic,
+        /// <summary>由调用方通过 Update、Tick 或直接设置 Time 推进时间。</summary>
+        Manual,
+    }
+
     /// <summary>
     /// 动画通道目标属性类型
     /// <br/>对应 glTF <c>animation.channels[*].target.path</c>
@@ -20,7 +29,7 @@ namespace InnoVault.Models3D.Animation
         Scale,
         /// <summary>
         /// Morph target 权重
-        /// <br/>当前版本不消费，加载阶段会被归并为无效通道
+        /// <br/>当前版本暂不支持，加载阶段会被归并为无效通道
         /// </summary>
         Weights,
     }
@@ -41,7 +50,7 @@ namespace InnoVault.Models3D.Animation
         Linear,
         /// <summary>
         /// 立方样条插值
-        /// <br/>当前实现以 Linear 兜底（仍可读取，但加载阶段会写诊断）
+        /// <br/>按 glTF 的输入切线、值、输出切线做 Hermite 插值
         /// </summary>
         CubicSpline,
     }

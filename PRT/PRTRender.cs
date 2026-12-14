@@ -50,8 +50,8 @@ namespace InnoVault.PRT
                 _shaderBuckets[i] = [];
             }
 
-            //把 PRTLoader 中的旧公开字段指向"默认层"对应的桶，保持向后兼容
-            //旧代码读取 PRT_AlphaBlend_Draw 等字段时仍能拿到当前帧 BeforeInfernoRings 层的粒子集合
+            //把 PRTLoader 中的兼容字段指向默认层对应的桶
+            //访问 PRT_AlphaBlend_Draw 等字段时可拿到当前帧 BeforeInfernoRings 层的粒子集合
             int baseIdx = (int)PRTRenderLayer.BeforeInfernoRings * _modeCount;
             PRTLoader.PRT_AlphaBlend_Draw = _modeBuckets[baseIdx + (int)PRTDrawModeEnum.AlphaBlend];
             PRTLoader.PRT_AdditiveBlend_Draw = _modeBuckets[baseIdx + (int)PRTDrawModeEnum.AdditiveBlend];
@@ -177,7 +177,7 @@ namespace InnoVault.PRT
         #region 渲染入口
         /// <summary>
         /// 渲染一个层级中的所有粒子调用约定：进入时 <see cref="SpriteBatch"/> 必须为非活跃状态，离开时仍为非活跃状态
-        /// 由本类各钩子根据自身 SpriteBatch 状态契约负责进出转换
+        /// 由本类各钩子根据各自的 SpriteBatch 状态约定负责进出转换
         /// </summary>
         /// <remarks>
         /// 内层 <c>BeginDrawingWithMode</c>/<c>End</c> 配对使用 <see langword="try-finally"/> 保护，
@@ -205,7 +205,7 @@ namespace InnoVault.PRT
                 try {
                     for (int i = 0; i < bucket.Count; i++) {
                         BasePRT particle = bucket[i];
-                        //粒子可能在前一个粒子的 PreDraw/PostDraw 中被 Kill，桶仍持有引用——这里二次校验避免画"已死"粒子
+                        //粒子可能在前一个粒子的 PreDraw/PostDraw 中被销毁，这里再次检查 active
                         if (particle == null || !particle.active) {
                             continue;
                         }
@@ -223,14 +223,14 @@ namespace InnoVault.PRT
         }
 
         /// <summary>
-        /// 一次性绘制所有层级的兼容入口供旧代码（或外部 mod）调用 <see cref="PRTLoader.Draw"/> 时仍可正常工作
-        /// 调用约定：进入时 <see cref="SpriteBatch"/> 处于活跃状态，离开时仍为活跃状态（与旧 <c>PRTLoader.Draw</c> 一致）
+        /// 一次性绘制所有层级的兼容入口，供调用 <see cref="PRTLoader.Draw"/> 时使用
+        /// 调用约定：进入时 <see cref="SpriteBatch"/> 处于活跃状态，离开时仍为活跃状态
         /// </summary>
         /// <remarks>
         /// 桶/世界列表任一未初始化或为空时直接 <see langword="return"/>，避免做出无意义的 End/Begin 配对，
         /// 也避免在卸载窗口期触碰已置 null 的状态
-        /// 包裹 <c>End</c>→<c>DrawLayer</c>→<c>Begin</c> 的 <see langword="try-finally"/> 保证就算所有层都崩了，
-        /// 进入时活跃的 <see cref="SpriteBatch"/> 在退出前也会被重新 <c>Begin</c>，维持调用方的状态契约
+        /// 外层 <see langword="try-finally"/> 保证即使绘制过程中抛出异常，
+        /// 退出前仍会重新 <c>Begin</c>，保持 <see cref="SpriteBatch"/> 状态一致
         /// </remarks>
         /// <param name="spriteBatch">当前帧的 SpriteBatch</param>
         public static void DrawAll(SpriteBatch spriteBatch) {
@@ -372,7 +372,7 @@ namespace InnoVault.PRT
         #region 进入时 SpriteBatch 处于活跃状态
         /// <inheritdoc/>
         public override void DrawBeforeTiles(SpriteBatch spriteBatch, GraphicsDevice graphicsDevice, RenderTarget2D screenSwap) {
-            //空层提前返回，避免无谓地折腾 SpriteBatch 状态
+            //空层提前返回，避免不必要的 SpriteBatch 状态切换
             if (IsLayerEmpty(PRTRenderLayer.BeforeTiles)) {
                 return;
             }

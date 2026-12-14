@@ -13,7 +13,7 @@ namespace InnoVault
         NPCOverride_HandshakeRequest,
         /// <summary>服务端下发重制节点集合校验数据</summary>
         NPCOverride_Handshake,
-        /// <summary>NPC重制节点高频批量delta同步（二期）</summary>
+        /// <summary>NPC重制节点高频批量delta同步</summary>
         NPCOverride_DeltaBatch,
         /// <summary>处理：在世界中放置</summary>
         Handler_PlaceInWorld,

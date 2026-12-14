@@ -2,13 +2,13 @@ namespace InnoVault.Concurrent
 {
     /// <summary>
     /// 通用的并行更新策略，描述一个实体/元素在更新阶段如何被调度<br/>
-    /// 默认<see cref="Serial"/>，与单线程行为逐字节一致；只有显式声明为并行的类型才会进入多线程<br/>
-    /// 这是一个与具体业务无关的opt-in词汇，TileProcessor、Actor等子系统共用它
+    /// 默认 <see cref="Serial"/>（在主线程顺序更新），显式声明为并行的类型才进入多线程<br/>
+    /// TileProcessor、Actor 等子系统共用本枚举
     /// </summary>
     public enum ParallelExecutionKind
     {
         /// <summary>
-        /// 串行：在主线程上按原有逻辑顺序更新，行为与历史完全一致（默认值）
+        /// 串行：在主线程上按原有逻辑顺序更新（默认值）
         /// </summary>
         Serial,
         /// <summary>
@@ -20,7 +20,7 @@ namespace InnoVault.Concurrent
         Independent,
         /// <summary>
         /// 分组并行：与相邻实体互相作用（管道、机器等）<br/>
-        /// 框架按声明的邻接把它们连成连通"岛屿"，岛与岛之间并行、岛内串行<br/>
+        /// 框架按声明的邻接把它们连成连通岛屿，岛与岛之间并行、岛内串行<br/>
         /// 岛内现有的跨实体读写逻辑无需改动，因为岛内不存在并发
         /// </summary>
         Grouped

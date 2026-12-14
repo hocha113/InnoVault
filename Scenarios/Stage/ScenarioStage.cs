@@ -14,7 +14,7 @@ namespace InnoVault.Scenarios
     {
         /// <summary>按根世界长期保存，再次进入时读回上次离开时的状态；<see cref="ScenarioStage.Version"/> 变化后重新生成</summary>
         Persistent,
-        /// <summary>每次进入都重新生成，只活在内存里：生成完直接进入，离开时不存盘（途中自动存档写下的文件在离开时删除）</summary>
+        /// <summary>每次进入都重新生成，仅保存在内存中：生成完直接进入，离开时不存盘（途中自动存档写下的文件在离开时删除）</summary>
         Transient,
     }
 
@@ -40,7 +40,7 @@ namespace InnoVault.Scenarios
         /// </summary>
         public const int MaxArea = NativeWidth * NativeHeight;
         /// <summary>
-        /// <see cref="NoUnderworld"/> 的舞台在声明的高度下方垫出的行数。原版所有按"距物块空间底部多少行"写死的地狱规则（最深的一处是 360 行）都落在这段里
+        /// <see cref="NoUnderworld"/> 的舞台在声明的高度下方垫出的行数。原版所有按距物块空间底部行数硬编码的地狱规则（最深的一处是 360 行）都落在这段里
         /// </summary>
         public const int UnderlayRows = 400;
 
@@ -95,21 +95,20 @@ namespace InnoVault.Scenarios
         public int? RockLevel { get; init; }
 
         /// <summary>
-        /// 这块舞台没有地狱层。原版把物块空间最底下的两三百行写死成地狱（区域、刷怪、背景、环境光、水的蒸发、地图配色等一百多处），
-        /// 矮舞台会整张图落在里面。设为真时框架在声明的高度下方多垫 <see cref="UnderlayRows"/> 行空物块，并把世界底边留在声明的高度上：
-        /// 那些写死的规则全部落在垫出来的行里，玩家、镜头与实体都到不了；声明的范围里只有地表、地下与洞穴层。
-        /// 紧贴声明高度的下面铺着一行石块封底，舞台底部敞着的液体不会漏进垫出来的行<br/>
-        /// 生成步骤运行时 <c>Main.maxTilesY</c> 仍是声明的高度，写法不变；进入舞台之后 <c>Main.maxTilesY</c> 是 <see cref="PhysicalHeight"/>，
-        /// 运行期代码要用舞台范围时读 <see cref="Bounds"/> 或 <c>Main.bottomWorld</c>，不要用 <c>Main.maxTilesY</c> 推算底边
+        /// 禁用地狱层。原版将物块空间底部约 200~360 行固定视为地狱（含区域、刷怪、背景、环境光、水蒸发与地图配色等），
+        /// 矮舞台容易整体落入其中。设为 <see langword="true"/> 时框架在声明高度下方多分配 <see cref="UnderlayRows"/> 行空物块，
+        /// 在声明底边下方铺一层石块防止液体渗漏，并将 <c>Main.bottomWorld</c> 保持在声明高度处，使原版地狱逻辑全部落在不可达区域内<br/>
+        /// 生成步骤执行时 <c>Main.maxTilesY</c> 仍为声明高度；进入舞台后 <c>Main.maxTilesY</c> 为 <see cref="PhysicalHeight"/>，
+        /// 运行期查询舞台范围应读取 <see cref="Bounds"/> 或 <c>Main.bottomWorld</c>
         /// </summary>
         public bool NoUnderworld { get; init; }
 
-        /// <summary>生成种子；为空时由根世界身份与场景 Key 确定性派生，同一个根世界里每次生成结果相同</summary>
+        /// <summary>生成种子；为空时由根世界标识与场景 Key 确定性派生，同一根世界内每次生成结果一致</summary>
         public int? Seed { get; init; }
 
         /// <summary>
-        /// 这块舞台实际用的种子，各端一致：裁决端在生成步骤执行之前（或读入已有舞台时）定下，客户端随场景的网络状态收到（激活之前）。
-        /// 生成步骤与各端的表现按它取随机，不要读 <c>Main.ActiveWorldFileData</c>（客户端上是空壳）
+        /// 舞台实际使用的随机种子（各端一致）：权威端在生成前或读档时确定，客户端随场景网络状态接收（早于激活）。
+        /// 生成步骤与各端表现应读取此值，不要依赖客户端为空壳的 <c>Main.ActiveWorldFileData</c>
         /// </summary>
         public int ResolvedSeed { get; internal set; }
 
@@ -117,24 +116,21 @@ namespace InnoVault.Scenarios
         public Action<List<GenPass>> Passes { get; init; }
 
         /// <summary>
-        /// 生成后是否先存盘再从文件读回（原版新建世界的流程）。缺省为假：生成完直接从内存进入，物块与液体原样保留，世界只在生成前清空一次，
-        /// 生成步骤写进各模组静态状态的内容不会被第二次清空冲掉；各模组的世界数据照常存取一遍（SaveWorldData、OnWorldLoad、LoadWorldData，在内存里完成）。
-        /// 一次性舞台生成时因此不写任何文件，长期保存的舞台生成后照常存一次盘、只是不再读回。
-        /// 注意一种写法：生成步骤往某个系统的列表里登记内容，该系统在 LoadWorldData 里用追加的方式读回、又只在 ClearWorld 里清空，那么这些内容会出现两遍；
-        /// 读回时改成赋值，或者在 OnWorldLoad 里清空。
-        /// 设为真换回存盘再读盘：多一次清空世界，物块经过原版读档时的整理（旧版物块的转换、临时物块的清除），生成期间创建的非常驻 NPC 不会留下
+        /// 生成后是否先存盘再从文件读回（原版新建世界流程）。默认为 <see langword="false"/>：生成后直接从内存进入，
+        /// 仅在生成前清空一次世界，保留生成步骤写入的物块、液体与各模组静态状态；各模组的 <c>SaveWorldData</c> / <c>OnWorldLoad</c> / <c>LoadWorldData</c> 在内存中完成。
+        /// 一次性舞台因此全程不写盘，持久化舞台生成后正常存盘但不再读回。<br/>
+        /// 若有模组在生成步骤中向列表追加条目、且在 <c>LoadWorldData</c> 中再次追加而只在 <c>ClearWorld</c> 清空，应改为赋值或在 <c>OnWorldLoad</c> 清空。<br/>
+        /// 设为 <see langword="true"/> 则恢复存盘后重读：多一次世界清空，并经过原版读档整理（清除临时物块与非常驻 NPC）
         /// </summary>
         public bool LoadAfterGeneration { get; init; }
 
         /// <summary>
-        /// 进入这块舞台时是否做一次全图的液体沉降（原版读档末尾的那一步，悬空的液体会落下来并摊平）。为空时自动：
-        /// 场景自己作用于整块舞台的规则设了 <see cref="ScenarioRules.FreezeLiquids"/> 时不沉降，否则沉降。
-        /// 不沉降时液体按生成步骤摆放的（或存档里的）样子留在原处
+        /// 进入舞台时是否执行全图液体沉降。为空时自动判断：若整块舞台的规则设置了 <see cref="ScenarioRules.FreezeLiquids"/> 则跳过沉降，否则执行
         /// </summary>
         public bool? SettleLiquids { get; init; }
 
         /// <summary>
-        /// 玩家倒下期间被带到这块舞台时，是否在抵达的那一刻直接复活在落点上，缺省为真。为假时复活倒计时接着走，走完后按这块舞台的复活规则复活
+        /// 玩家死亡期间被带入舞台时，是否在抵达时直接于落点复活，默认为 <see langword="true"/>。为 <see langword="false"/> 时继续走复活倒计时并遵循目标舞台的复活规则
         /// </summary>
         public bool ReviveOnArrival { get; init; } = true;
 
@@ -152,7 +148,7 @@ namespace InnoVault.Scenarios
 
         internal void CollectPasses(List<GenPass> passes) => BuildPasses(passes);
 
-        //种子只有裁决端算得出来（客户端没有世界文件），随实例状态发给客户端
+        //种子仅权威端可确定（客户端无世界文件），随实例状态同步给客户端
         /// <inheritdoc/>
         protected override void NetSend(BinaryWriter writer) => writer.Write(ResolvedSeed);
 
@@ -198,7 +194,7 @@ namespace InnoVault.Scenarios
 
         internal int ResolveRockLevel() => Math.Max(RockLevel ?? (int)(Height * 0.45), ResolveSurfaceLevel());
 
-        //进入时要不要做液体沉降：显式声明为准；否则看场景自己作用于整块舞台的规则节点里最后一个表态的 FreezeLiquids
+        //进入时是否沉降液体：优先采用显式配置，否则取作用于整块舞台的最后一个启用规则节点上的 FreezeLiquids 取反
         internal bool ResolveSettleLiquids() {
             if (SettleLiquids is bool declared) {
                 return declared;

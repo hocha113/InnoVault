@@ -32,7 +32,7 @@ namespace InnoVault.Videos
     /// 取帧由 InnoVault 在每帧任何绘制之前统一完成，调用方不需要自己驱动
     /// <br/>音量乘上 <see cref="VolumeChannel"/> 对应的游戏滑条；游戏暂停、窗口失焦时自动暂停（<see cref="PauseWhenGamePaused"/> / <see cref="PauseWhenUnfocused"/>）；
     /// <see cref="SilenceMusic"/> 在世界里把背景音乐切成静音；离开世界时默认停止（<see cref="StopOnWorldExit"/>）
-    /// <br/>成本：解码在主线程同步进行，每出一帧新画面付一次解码与上传（见 <see cref="Stats"/>）；只能从头播，不能跳转；画面不带透明通道
+    /// <br/>成本：解码在主线程同步进行，每出一帧新画面执行一次解码与上传（见 <see cref="Stats"/>）；只能从头播，不能跳转；画面不带透明通道
     /// <br/>控制方法应在主线程调用，其它线程的调用会被排到主线程执行；专用服务器上全部为空操作；不再使用时 <see cref="Dispose"/> 释放渲染目标
     /// </summary>
     public sealed class VaultVideoPlayer : IDisposable
@@ -314,7 +314,7 @@ namespace InnoVault.Videos
         private void Tick(bool gamePaused, bool unfocused) {
             UpdateAutoPause(gamePaused, unfocused);
             ApplyVolume(false);
-            //与 FNA 取帧时的判断同式：计时器越过下一帧的时刻才会解码
+            //与 FNA 内部取帧判断一致：播放时间越过下一帧时刻才会解码
             int frameIndex = (int)(fnaPlayer.PlayPosition.TotalMilliseconds * Video.FramesPerSecond / 1000.0);
             if (frameIndex < lastFrameIndex) {
                 lastFrameIndex = -1;

@@ -30,7 +30,7 @@ namespace InnoVault.Actors
         //O(1) 槽位分配器: 优先复用已回收槽位，否则从未使用区段递增取号；generation 保证复用安全
         private static int nextNewSlot;
         private static readonly Stack<int> recycledSlots = new();
-        //每个槽位的"代"计数器(服务器递增)，客户端不参与计算，仅使用包内 generation
+        //每个槽位的代数计数器(服务器递增)，客户端不参与计算，仅使用包内 generation
         private static ushort[] slotGenerations;
         //活跃实体的稠密列表，热路径(更新 / 绘制 / 查询 / 广播)遍历它以避免 O(short.MaxValue) 全量扫描
         private static readonly List<Actor> activeActors = new();
@@ -232,7 +232,7 @@ namespace InnoVault.Actors
             }
             ushort next = (ushort)(slotGenerations[slot] + 1);
             if (next == 0) {
-                next = 1; //0 保留为"无效代"
+                next = 1; //0 保留为无效值
             }
             slotGenerations[slot] = next;
             return next;
@@ -250,7 +250,7 @@ namespace InnoVault.Actors
                 return nextNewSlot++;
             }
 
-            //兜底: 线性扫描一个空闲槽位(正常情况下不会触发)
+            //回退：线性扫描一个空闲槽位(正常情况下不会触发)
             for (int i = 0; i < MaxActorCount; i++) {
                 if (Actors[i] == null || !Actors[i].Active) {
                     return i;
@@ -361,10 +361,10 @@ namespace InnoVault.Actors
 
         #region Update
         /// <summary>
-        /// 每帧更新所有活跃的Actor，采用"分桶 + 三阶段"并行管线：<br/>
+        /// 每帧更新所有活跃的Actor，采用分桶与三阶段并行管线：<br/>
         /// Phase 0 主线程分桶（独立桶 / 串行桶，SolidActor 归串行）；<br/>
         /// Phase 1 并行更新独立桶；Phase 1b 主线程更新串行桶；Phase 2 主线程排空延迟副作用（生成 / 销毁 / 发包）<br/>
-        /// 当并行被禁用或实体数量过少时，完全回退到历史的单线程路径
+        /// 当并行被禁用或实体数量过少时，回退到单线程路径
         /// </summary>
         public override void PostUpdateEverything() {
             if (Actors == null) {
@@ -375,7 +375,7 @@ namespace InnoVault.Actors
             parallelMouseRec = Main.MouseWorld.GetRectangle(1);
             parallelClient = VaultUtils.isClient;
 
-            //需同时满足"全局主开关开启"与"Actor未因异常被自动禁用"才走并行
+            //需同时满足全局并行开关开启且 Actor 未因异常被自动禁用才走并行
             if (actorAutoDisabledByError || !VaultParallel.ShouldRunParallel(activeActors.Count)) {
                 //串行回退：快照活跃列表，使 AI 中途的即时生成 / 销毁不破坏本帧遍历
                 updateBuffer.Clear();
@@ -642,7 +642,7 @@ namespace InnoVault.Actors
             ResetSlots();
             //清理共享并行引擎的瞬态状态（与 TP 共用，幂等）
             VaultParallel.Clear();
-            //复位"因异常自动禁用"，使新世界可重新尝试并行（避免一次异常永久降级）
+            //复位异常自动禁用标志，使新世界可重新尝试并行（避免一次异常永久降级）
             actorAutoDisabledByError = false;
         }
         #endregion

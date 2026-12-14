@@ -7,7 +7,7 @@ namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
     /// 一件贴图的运行时可变状态，覆盖在 <see cref="Piece2DDef"/> 的设计值之上
-    /// <br/>消费方每帧按需改写（张钳角、尾扇张合缩放、走地权重排序、换色贴图），渲染器只读
+    /// <br/>调用方每帧按需修改（如附加旋转、局部缩放、排序键或替换贴图），渲染器只读
     /// </summary>
     public struct Piece2DState
     {
@@ -36,7 +36,7 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public float AlphaMul;
         /// <summary>
-        /// 附加旋转（弧度，绕近端锚点；钳口开合、下巴张合用）
+        /// 附加旋转（弧度，绕近端锚点，用于局部开合等独立旋转）
         /// </summary>
         public float ExtraRotation;
         /// <summary>
@@ -52,7 +52,7 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public Asset<Texture2D> TextureOverride;
         /// <summary>
-        /// 绘制位置附加偏移（世界像素；落步下沉等"只动画不动骨"的场合）
+        /// 绘制位置附加偏移（世界像素，用于仅偏移绘制位置而不改变骨骼坐标的场景）
         /// </summary>
         public Vector2 PositionOffset;
         /// <summary>

@@ -53,42 +53,38 @@ namespace InnoVault.GameSystem
     }
 
     /// <summary>
-    /// 集中管理世界加载/保存流程的状态与进度，作为整套加载过程的唯一事实来源<br/>
-    /// 取代了过去散落在 <see cref="TileProcessorLoader"/>、<see cref="TileProcessorNetWork"/>、
-    /// <see cref="VaultSave"/> 中的 volatile float 进度字段、布尔状态标志与网络看门狗计时器<br/>
+    /// 集中管理世界加载与保存流程的状态、进度和网络超时看门狗计时器<br/>
     /// 进度相关字段均为线程安全，可被后台加载线程写入、主线程读取
     /// </summary>
     public static class VaultLoadingProgress
     {
         #region 命名进度分段（0~1）
-        //这些常量取代了过去硬编码在加载流程里的进度魔法数字，数值与旧实现一一对应（0~1 对应旧的 0~100）
-
         /// <summary>
-        /// 本地加载：等待世界数据阶段的进度上限（旧 WorldLoadProgress = 10）
+        /// 本地加载：等待世界数据阶段的进度上限
         /// </summary>
         public const float LocalWaitingWorldDataEnd = 0.10f;
         /// <summary>
-        /// 本地加载：物块扫描阶段的进度上限（旧 WorldLoadProgress = 15）
+        /// 本地加载：物块扫描阶段的进度上限
         /// </summary>
         public const float LocalScanningEnd = 0.15f;
         /// <summary>
-        /// 本地加载：TP放置阶段的进度上限（旧 WorldLoadProgress = 15 + i*75/count 的终值 90）
+        /// 本地加载：TP放置阶段的进度上限
         /// </summary>
         public const float LocalPlacingEnd = 0.90f;
         /// <summary>
-        /// 网络加载：数据请求已发出时的进度（旧 NetworkLoadProgress = 2）
+        /// 网络加载：数据请求已发出时的进度
         /// </summary>
         public const float NetworkRequestSent = 0.02f;
         /// <summary>
-        /// 网络加载：收到数据块总数(Header)时的进度（旧 NetworkLoadProgress = 10）
+        /// 网络加载：收到数据块总数(Header)时的进度
         /// </summary>
         public const float NetworkHeaderReceived = 0.10f;
         /// <summary>
-        /// 网络加载：所有数据块接收完成时的进度（旧 NetworkLoadProgress = 10 + recv/total*80 的终值 90）
+        /// 网络加载：所有数据块接收完成时的进度
         /// </summary>
         public const float NetworkChunksEnd = 0.90f;
         /// <summary>
-        /// 网络加载：数据块合并完成、开始应用时的进度（旧 NetworkLoadProgress = 96）
+        /// 网络加载：数据块合并完成、开始应用时的进度
         /// </summary>
         public const float NetworkCombining = 0.96f;
         /// <summary>
@@ -107,12 +103,12 @@ namespace InnoVault.GameSystem
         private static volatile int phase = (int)LoadingPhase.Inactive;
         private static volatile float localProgress;
         private static volatile float networkProgress;
-        private static volatile bool worldDataLoaded;          //旧 VaultSave.LoadenWorld
-        private static volatile bool worldSaved = true;        //旧 VaultSave.SavedWorld
-        private static volatile bool localTPLoaded;            //旧 TileProcessorLoader.LoadenTP
+        private static volatile bool worldDataLoaded;
+        private static volatile bool worldSaved = true;
+        private static volatile bool localTPLoaded;
         private static volatile bool localTPLoadInProgress;    //本地TP加载管线当前是否正在进行中
-        private static volatile bool networkTPLoaded = true;   //旧 TileProcessorNetWork.LoadenTPByNetWork
-        private static volatile bool networkInitializing;      //旧 TileProcessorNetWork.InitializeWorld
+        private static volatile bool networkTPLoaded = true;
+        private static volatile bool networkInitializing;
 
         //网络看门狗计时器，仅在主线程（包处理与逻辑帧）中访问
         private static int initializeWorldTickCounter;
@@ -163,7 +159,7 @@ namespace InnoVault.GameSystem
         }
         /// <summary>
         /// 本地TP加载管线（扫描世界、放置实体、应用存档数据）当前是否正在进行中<br/>
-        /// 与 <see cref="LocalTPLoaded"/> 不同，它描述的是“此刻是否有加载在跑”而非“本会话是否完成过加载”，
+        /// 与 <see cref="LocalTPLoaded"/> 不同，它表示当前是否正在执行加载流程，而非本次会话是否已完成过加载，
         /// 保存TP数据时应以它作为门控，避免用加载到一半的状态覆盖磁盘上的有效数据
         /// </summary>
         public static bool LocalTPLoadInProgress {

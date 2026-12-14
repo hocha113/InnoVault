@@ -207,7 +207,7 @@ namespace InnoVault.Narrative.Presentation.Dialogue
             Layout.GlobalTimer = GlobalTimer;
         }
 
-        /// <summary>处理自动 / 快进 / 跳过与点击推进，consumer 可覆写以扩展输入逻辑</summary>
+        /// <summary>处理自动 / 快进 / 跳过与点击推进，子类可覆写以扩展输入逻辑</summary>
         protected virtual void HandleInput(NarrativeSession session) {
             //backlog 打开时由其独占输入，避免点击穿透推进对话
             if (NarrativeHistory.IsOpen) {
@@ -276,7 +276,7 @@ namespace InnoVault.Narrative.Presentation.Dialogue
             Skin.DrawForegroundDecorations(spriteBatch, Layout);
         }
 
-        /// <summary>绘制头像纹理，consumer 可覆写以替换默认缩放与对齐</summary>
+        /// <summary>绘制头像纹理，子类可覆写以替换默认缩放与对齐</summary>
         protected virtual void DrawPortrait(SpriteBatch spriteBatch) {
             Texture2D portrait = Layout.Portrait;
             if (portrait == null || Layout.PortraitRect == Rectangle.Empty) {

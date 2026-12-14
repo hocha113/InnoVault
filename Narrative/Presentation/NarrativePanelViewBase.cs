@@ -4,7 +4,7 @@ using System;
 namespace InnoVault.Narrative.Presentation
 {
     /// <summary>
-    /// 叙事面板视图基类。<b>线性帧计数</b>驱动进出场，
+    /// 叙事面板视图基类，通过线性帧计数驱动进出场，
     /// 替代 <see cref="UIHandle.OpenProgress"/> 默认的指数 Lerp，避免过快或曲线叠加的怪异手感
     /// </summary>
     public abstract class NarrativePanelViewBase<TSelf> : UIHandle<TSelf>

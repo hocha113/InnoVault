@@ -95,10 +95,10 @@ namespace InnoVault.Rigs2D.Data
     }
 
     /// <summary>
-    /// 一件贴图的静态定义：挂在哪根骨、贴图内哪一像素钉在骨骼近端、贴图内在的骨轴角，以及层序与着色
+    /// 一件贴图的静态定义：挂载骨骼、贴图内对齐到骨骼近端的像素、贴图内在骨轴角，以及层序与着色
     /// <br/>绘制公式：<c>rotation = 骨骼世界轴向 − Axis + ExtraRotation</c>；镜像时轴角取 π − Axis、锚点 x 取 宽 − x
-    /// <br/>关节盖件：给了 <see cref="Bone2"/> 时件钉在 <see cref="Bone2"/> 的近端（两骨相接的关节），轴向取两骨角平分线
-    /// （<see cref="JointWeight"/> 调偏向），可按弯曲角放大（<see cref="BendScale"/>）：肩头、肘、膝、胯的补缝统一用它
+    /// <br/>关节盖件：指定 <see cref="Bone2"/> 时件定位在 <see cref="Bone2"/> 的近端（两骨相接的关节），轴向取两骨角平分线
+    /// （<see cref="JointWeight"/> 调节偏向），可按弯曲角放大（<see cref="BendScale"/>），用于肩、肘、膝、胯等关节补缝
     /// </summary>
     public sealed class Piece2DDef
     {
@@ -115,11 +115,11 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public string Texture { get; set; } = string.Empty;
         /// <summary>
-        /// 贴图内钉在骨骼近端关节的像素（单帧坐标）
+        /// 贴图内对齐到骨骼近端关节的像素（单帧坐标）
         /// </summary>
         public Vector2 Proximal { get; set; }
         /// <summary>
-        /// 贴图内在骨轴角（弧度）：近端 → 远端在贴图坐标系里的方向。贴图"尖端朝上"即 −π/2，"朝右"即 0
+        /// 贴图内在骨轴角（弧度）：近端到远端在贴图坐标系中的方向。例如尖端朝上为 −π/2，朝右为 0
         /// </summary>
         public float Axis { get; set; }
         /// <summary>
@@ -185,7 +185,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public bool ProximalNormalized { get; set; }
         /// <summary>
-        /// 关节盖件的第二根骨（可空）：件钉在它的近端，轴向取 <see cref="Bone"/> 与它的角平分线
+        /// 关节盖件的第二根骨（可选）：定位在其近端，轴向取 <see cref="Bone"/> 与它的角平分线
         /// </summary>
         public string Bone2 { get; set; }
         /// <summary>
@@ -220,7 +220,7 @@ namespace InnoVault.Rigs2D.Data
         public string DisplayName => string.IsNullOrEmpty(Name) ? Bone : Name;
 
         /// <summary>
-        /// 用"远端像素"反推轴角与轴长：<c>Axis = (distal − Proximal).ToRotation()</c>
+        /// 由远端像素反推轴角与轴长：<c>Axis = (distal − Proximal).ToRotation()</c>
         /// </summary>
         public void SetDistal(Vector2 distal) {
             Vector2 d = distal - Proximal;

@@ -7,7 +7,7 @@ using Terraria;
 namespace InnoVault.Collisions
 {
     /// <summary>
-    /// 区分一次"是否固体"查询来自原版的哪个入口
+    /// 区分固体判定查询来自原版的哪个入口
     /// </summary>
     public enum SolidCheckSource
     {
@@ -50,7 +50,7 @@ namespace InnoVault.Collisions
     }
 
     /// <summary>
-    /// 一次"是否压在固体上"查询的上下文，字段语义与原版同名参数一致
+    /// 一次固体重叠查询的上下文，字段语义与原版同名参数一致
     /// </summary>
     public readonly struct SolidCheckInfo
     {
@@ -60,7 +60,7 @@ namespace InnoVault.Collisions
         public readonly int Width;
         /// <summary>被查询矩形高度（像素）</summary>
         public readonly int Height;
-        /// <summary>是否把"仅顶面固体"（如平台）也算作固体</summary>
+        /// <summary>是否将仅顶面固体（如平台）也算作固体</summary>
         public readonly bool AcceptTopSurfaces;
         /// <summary>本次查询来自原版的哪个入口</summary>
         public readonly SolidCheckSource Source;
@@ -76,25 +76,25 @@ namespace InnoVault.Collisions
     }
 
     /// <summary>
-    /// 在原版 <see cref="Collision.TileCollision"/> 结算之后被调用，用于把额外的"虚拟固体"叠加进碰撞结果
+    /// 在原版 <see cref="Collision.TileCollision"/> 结算之后被调用，用于将额外的虚拟固体叠加进碰撞结果
     /// </summary>
     /// <param name="info">本次结算的上下文（只读）</param>
     /// <param name="result">当前结算出的速度，初始为原版结果，按引用进一步钳制即可</param>
     public delegate void TileCollisionHandler(in TileCollisionInfo info, ref Vector2 result);
 
     /// <summary>
-    /// 在原版"是否固体"判定之后被调用，用于补充额外的"虚拟固体"判定
+    /// 在原版固体判定之后被调用，用于补充额外的虚拟固体判定
     /// </summary>
     /// <param name="info">本次查询的上下文（只读）</param>
     /// <param name="result">当前判定结果，初始为原版结果，按引用修改即可（通常只会把 false 改为 true）</param>
     public delegate void SolidCheckHandler(in SolidCheckInfo info, ref bool result);
 
     /// <summary>
-    /// 通用的"物块碰撞逻辑钩子"层
+    /// 通用的物块碰撞逻辑钩子层
     /// <para>
-    /// 该类独占地钩住 <see cref="Collision"/> 中真正的碰撞咽喉点（<see cref="Collision.TileCollision"/>、
+    /// 该类统一挂接 <see cref="Collision"/> 的核心碰撞入口（<see cref="Collision.TileCollision"/>、
     /// <see cref="Collision.SolidCollision(Vector2, int, int)"/>、<see cref="Collision.SolidTiles(Vector2, int, int)"/> 及其重载），
-    /// 并把它们重新发布为可被任意功能订阅的扩展点。任何想让"自由实体 / 虚拟区域"被当作物块参与碰撞的功能
+    /// 并将其暴露为可订阅的扩展点。需要让自由实体或虚拟区域像物块一样参与碰撞的功能
     /// （可移动平台、传送带、力场、自定义单向砖等）都只需注册一个处理器，而无需各自重复挂载底层钩子
     /// </para>
     /// <para>
@@ -157,7 +157,7 @@ namespace InnoVault.Collisions
         }
 
         /// <summary>
-        /// 注册一个 <see cref="SolidCheckHandler"/>，在每次"是否固体"查询后参与补充判定
+        /// 注册一个 <see cref="SolidCheckHandler"/>，在每次固体判定查询后参与补充判定
         /// </summary>
         /// <param name="handler">处理器</param>
         /// <param name="priority">优先级，数值越小越先执行，后执行者可覆盖先执行者</param>

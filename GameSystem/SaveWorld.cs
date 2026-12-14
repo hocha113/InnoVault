@@ -17,7 +17,7 @@ namespace InnoVault.GameSystem
         private const int MaxFolderPartLength = 64;
         /// <summary>
         /// 获取世界的内部文件名，即世界文件名去掉扩展名<br/>
-        /// 可以当作世界的身份记下来（例如"在哪个世界里升级过"），但文件名相同的世界会得到同一个值：
+        /// 可以作为世界标识记录，但文件名相同的世界会得到同一个值：
         /// 别的模组放在各主世界子目录里的同名世界、删掉后重建的同名世界都是这样。InnoVault 自己的世界数据文件按 <see cref="WorldDataKey"/> 存放
         /// </summary>
         public static string WorldFullName {
@@ -34,7 +34,7 @@ namespace InnoVault.GameSystem
         /// 世界文件直接放在 Worlds 目录（云存档是云端的 worlds 目录）下，或者放在 Worlds 目录以外时，与 <see cref="WorldFullName"/> 相同；
         /// 放在 Worlds 的子目录里时，前面加上子目录的相对路径，例如 <c>Worlds/&lt;主世界GUID&gt;/X.wld</c> 的键是 <c>&lt;主世界GUID&gt;_X</c>，
         /// 别的模组按主世界分开存放的同名世界因此各用各的文件<br/>
-        /// 给每个世界单独存文件时用它；判断"是不是同一个世界"用世界的 GUID（<see cref="WorldFileData.UniqueId"/>），它在世界文件改名后也不变
+        /// 给每个世界单独存文件时用它；判断是否为同一个世界请使用世界的 GUID（<see cref="WorldFileData.UniqueId"/>），它在世界文件改名后也不变
         /// </summary>
         public static string WorldDataKey {
             get {

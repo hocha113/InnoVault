@@ -7,15 +7,15 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 体系踏步步态：足端在髋的局部系里走踏步周期——支撑段沿体轴后退（身体从上面驶过）、摆越段收腿前摆，
-    /// 全程不探物块，贴地与腾空是同一套动作。适合没有真实地面可踩、或地面会吞掉世界落足的躯体
-    /// （蛇形 / 长链 / 腾空巡曳的多足生物）；要真正钉在地形上换步的走 <see cref="FootPlantGaitSolver"/>
+    /// 体系踏步步态：足端在髋的局部系里走踏步周期，支撑段沿体轴后退（身体从上方驶过）、摆越段收腿前摆，
+    /// 全程不探测物块，贴地与腾空共用同一套动作。适合无真实地面支撑的躯体（蛇形、长链或腾空巡曳的多足生物）；
+    /// 需要真实锚定到地形上换步时使用 <see cref="FootPlantGaitSolver"/>
     /// <br/>本求解器不写骨骼，只产出每条腿的足端目标（实现 <see cref="IRig2DTargetSource"/>），腿的骨链交给
     /// <see cref="ThreeBoneLegSolver"/> / <see cref="TwoBoneIKSolver"/> / <see cref="PointAtSolver"/> 用 <c>targetSolver</c> 引用
     /// <br/>骨骼同 <see cref="FootPlantGaitSolver"/>：每腿一根髋骨（多为该腿的第一节）；髋 = 该骨静息近端，法线 = 该骨静息轴向，体前向 = 父骨骼轴向
-    /// <br/>沿轴速度由髋位置差分得出（不需要消费方喂 Velocity）；髋单帧位移超过 <c>teleportPx</c> 视为传送，足端整体搬走不拉丝。
-    /// 步幅随速拉长守住最短周期，撞上限后节拍封顶、多出的体速变成足端顺滑（重型躯体的滑行读数，不许几帧一步地抽）
-    /// <br/>契约同基类：不用 <c>Main.rand</c> 与全局时钟，各端同输入同输出；<see cref="Snap"/> 能从任意脏状态硬重建；<see cref="Configure"/> 可重入（热重载保留运行态）
+    /// <br/>沿轴速度由髋位置差分得出（无需调用方传入 Velocity）；髋单帧位移超过 <c>teleportPx</c> 视为传送，整体平移足端避免拉伸。
+    /// 步幅随速度拉长以守住最短周期，达到上限后步频封顶、超出部分转为滑行，防止高速下步频过高引起抖动
+    /// <br/>实现约束同基类：禁用 <c>Main.rand</c> 与全局时钟，各端同输入同输出；<see cref="Snap"/> 支持从任意状态硬重建；<see cref="Configure"/> 可重入（热重载保留运行态）
     /// <br/>参数（JSON 键 → 默认值）：
     /// <list type="bullet">
     /// <item><c>reach</c> 100 全肢触及（像素，乘 Scale）、<c>restReach</c> 0.56 休息半径占比、<c>stride</c> 100 低速步幅、<c>strideMax</c> 170 步幅上限、
@@ -41,7 +41,7 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             Stride,
             /// <summary>
-            /// 收拢贴体（钻沙 / 掠冲）
+            /// 收拢贴体（例如潜行或高速掠冲）
             /// </summary>
             Tuck,
             /// <summary>
@@ -49,7 +49,7 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             Collapse,
             /// <summary>
-            /// 跟随外部目标（立起、抓握等消费方自算的姿态）
+            /// 跟随外部目标（例如站立或攀附等由调用方自行计算的姿态）
             /// </summary>
             Hold,
         }
@@ -96,11 +96,11 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             public bool Inited;
             /// <summary>
-            /// 是否参与（站宿主缺失时消费方关掉）
+            /// 是否参与求解（宿主部位缺失时可由调用方关闭）
             /// </summary>
             public bool Visible;
             /// <summary>
-            /// 走地权重 0..1（法线朝地面程度；消费方压暗 / 排序用）
+            /// 走地权重 0..1（法线朝地面程度，供调用方做压暗或排序）
             /// </summary>
             public float Groundness;
             /// <summary>
@@ -208,7 +208,7 @@ namespace InnoVault.Rigs2D.Solvers
         /// </summary>
         public Func<int, int, float> StrideScaleFilter { get; set; }
         /// <summary>
-        /// 失力垂软的地板钳制（死腿不插进地里）；<see langword="null"/> 不钳
+        /// 失力垂软时的地板钳制（防止垂落足端穿透地面）；<see langword="null"/> 表示不钳制
         /// </summary>
         public Func<Vector2, Vector2> CollapseFloor { get; set; }
 
@@ -239,7 +239,7 @@ namespace InnoVault.Rigs2D.Solvers
         public LegState Leg(int index) => index >= 0 && index < legs.Length ? legs[index] : default;
 
         /// <summary>
-        /// 取某腿状态引用（消费方读绘制缓存用；写入请走 Set 系列）
+        /// 取某腿状态引用（供调用方读取绘制缓存；写入请走 Set 系列）
         /// </summary>
         public ref readonly LegState LegRef(int index) => ref legs[index];
 
@@ -438,7 +438,7 @@ namespace InnoVault.Rigs2D.Solvers
             float teleport2 = teleportPx * Scale * teleportPx * Scale;
             Vector2 forwardDir = ForwardDir;
 
-            //髋位姿与沿轴速度（由髋差分得出，坐标传送整体搬足不拉丝）
+            //计算髋位姿与沿轴速度（由髋位置差分得出，发生传送时整体平移足端避免拉伸）
             float alongSum = 0f;
             float forwardSum = 0f;
             int alongN = 0;
@@ -473,8 +473,8 @@ namespace InnoVault.Rigs2D.Solvers
                 travelSign = MathHelper.Lerp(travelSign, Math.Sign(forwardSum), Spring2D.RateForDt(0.08f, dt));
             }
 
-            //共享钟：Δu = v·s/L 时支撑段足端在世界系里恰好钉住；步幅随速拉长守最短周期，
-            //步幅撞上限后节拍也封顶，多出的体速变成足端顺滑
+            //共享步态时钟：Δu = v·s/L 时支撑段足端与地面相对静止；步幅随速度拉长以守住最短周期，
+            //步幅到达上限后步频封顶，超出速度转为滑行
             currentStride = EffectiveStride(speed);
             float du = currentStride > 0.01f ? speed * stanceFraction / currentStride * dt : 0f;
             du = Math.Min(du, dt / Math.Max(minCycle, 1f));
@@ -625,7 +625,7 @@ namespace InnoVault.Rigs2D.Solvers
         }
 
         /// <summary>
-        /// 失力垂软点：向地面方向瘫散、拖在行进方向之后（死腿跟不上身体），轻微摇晃
+        /// 失力垂软点：向地面方向垂落并滞后于行进方向，伴随轻微摇晃
         /// </summary>
         private Vector2 DanglePoint(in LegState leg, int i) {
             float s = Scale;

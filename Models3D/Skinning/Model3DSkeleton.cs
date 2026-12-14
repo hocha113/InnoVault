@@ -6,8 +6,7 @@ namespace InnoVault.Models3D.Skinning
 {
     /// <summary>
     /// 一个骨架资源
-    /// <br/>来自 glTF <c>skins[]</c>，一个 <see cref="Runtime.Vault3DModel"/> 可能拥有多个骨架
-    /// （Scroll 模型就有 2 个独立骨架，分别绑两块布料）
+    /// <br/>来自 glTF <c>skins[]</c>，一个 <see cref="Runtime.Vault3DModel"/> 可以拥有多个独立骨架
     /// <br/>骨架本身是不可变快照：joint 数组、父索引数组、逆绑定矩阵在加载完成后不再变化；
     /// 运行时姿态保存在 <see cref="Skinning.SkinningPalette"/> 和 <see cref="Animation.AnimationPlayer"/> 中
     /// </summary>
@@ -24,7 +23,7 @@ namespace InnoVault.Models3D.Skinning
         /// </summary>
         public int Index { get; }
         /// <summary>
-        /// 顺序与 glTF <c>skin.joints</c> 一致的骨骼数组
+        /// 前 <see cref="SkinJointCount"/> 项与 glTF <c>skin.joints</c> 一致，之后为参与姿态计算的辅助祖先节点
         /// <br/>顶点 <c>JOINTS_0</c> 索引、动画通道的 <see cref="Animation.Model3DAnimationChannel.JointIndex"/> 都基于此顺序
         /// </summary>
         public Model3DJoint[] Joints { get; }
@@ -47,10 +46,10 @@ namespace InnoVault.Models3D.Skinning
         /// </summary>
         public int[] EvaluationOrder { get; }
         /// <summary>
-        /// 每根骨骼对应的"场景图父节点世界矩阵"
+        /// 每根骨骼对应的场景图父节点世界矩阵
         /// <br/>仅对 root joint（<see cref="ParentIndices"/>[j] &lt; 0）有意义：用作 jointGlobal 计算的起点
-        /// <br/>非 root joint 此值不会被消费；构造时未提供则填充单位阵
-        /// <br/>该矩阵把"skin.joints 集合之外的祖先链"上的静态 TRS 与轴向（如 glTF 的 Y-up↔Z-up）保留进来，
+        /// <br/>非 root joint 不使用该值；构造时未提供则填充单位阵
+        /// <br/>该矩阵保留 skin.joints 集合之外祖先链上的静态 TRS 与轴向（如 glTF 的 Y-up↔Z-up），
         /// 保证蒙皮结果与 <see cref="InverseBindMatrices"/> 处于同一 scene-root 空间
         /// </summary>
         public Matrix[] RootAncestorMatrices { get; }
@@ -61,11 +60,25 @@ namespace InnoVault.Models3D.Skinning
         /// </summary>
         public int JointCount => Joints.Length;
 
+        /// <summary>可被网格权重直接引用的骨骼数量，不含附加的辅助节点。</summary>
+        public int SkinJointCount { get; internal init; }
+
+        /// <summary>按区分大小写的名称查找首个匹配的关节或辅助节点；未找到时返回 -1。</summary>
+        public int FindJoint(string name) {
+            if (!string.IsNullOrEmpty(name)) {
+                for (int j = 0; j < JointCount; j++) {
+                    if (Joints[j].Name == name) {
+                        return j;
+                    }
+                }
+            }
+            return -1;
+        }
+
         /// <summary>
         /// 构造一个骨架
         /// <br/>三个数组长度应保持一致；任意为 <see langword="null"/> 时会被替换为空数组
-        /// <br/><paramref name="rootAncestorMatrices"/> 为可选参数：缺省时会按 joint 数量填充单位阵，
-        /// 保持与旧调用方的向后兼容
+        /// <br/><paramref name="rootAncestorMatrices"/> 为可选参数：缺省时按 joint 数量填充单位阵
         /// </summary>
         /// <param name="name">骨架名</param>
         /// <param name="index">在 <see cref="Runtime.Vault3DModel.Skeletons"/> 中的索引</param>
@@ -79,13 +92,14 @@ namespace InnoVault.Models3D.Skinning
             Name = name ?? string.Empty;
             Index = index;
             Joints = joints ?? Array.Empty<Model3DJoint>();
+            SkinJointCount = Joints.Length;
             ParentIndices = parentIndices ?? Array.Empty<int>();
             InverseBindMatrices = inverseBindMatrices ?? Array.Empty<Matrix>();
             EvaluationOrder = BuildEvaluationOrder(ParentIndices);
             RootAncestorMatrices = NormalizeRootAncestors(rootAncestorMatrices, Joints.Length);
         }
 
-        //当外部未提供（或长度不符）祖先矩阵时，回落到全单位阵：等价于旧行为，保持向后兼容
+        //未提供或长度不符时回退为全单位阵
         private static Matrix[] NormalizeRootAncestors(Matrix[] provided, int jointCount) {
             if (provided != null && provided.Length == jointCount) {
                 return provided;
@@ -98,7 +112,7 @@ namespace InnoVault.Models3D.Skinning
         }
 
         //深度优先：从所有根（parent < 0）开始递归把节点加入序列，保证父总在子之前
-        //失败情况下（出现环或越界）回落到 [0..N) 自然序，配合运行时的"未就绪父矩阵→以本地矩阵兜底"策略
+        //失败情况下（出现环或越界）回退到 [0..N) 自然序
         private static int[] BuildEvaluationOrder(int[] parents) {
             int n = parents.Length;
             int[] order = new int[n];
@@ -117,7 +131,7 @@ namespace InnoVault.Models3D.Skinning
             }
             int cursor = 0;
             Stack<int> stack = new Stack<int>(n);
-            //从根反向入栈，弹出时形成"父在前"的序列
+            //从根反向入栈，弹出时保证父骨骼先于子骨骼
             for (int i = n - 1; i >= 0; i--) {
                 int p = parents[i];
                 if (p < 0 || p >= n) {

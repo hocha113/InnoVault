@@ -22,33 +22,33 @@ namespace InnoVault.Scenarios
         public virtual bool CanActivate(VaultScenario scenario, ScenarioTransition transition) => true;
 
         /// <summary>
-        /// 多人模式下服务器收到客户端发来的请求时调用，在场景自身的 <see cref="VaultScenario.AuthorizeRequest"/> 之后；
-        /// 任意一个全局钩子返回 <see langword="false"/> 都会以 <see cref="ScenarioRejectReason.Unauthorized"/> 拒绝这次请求。
-        /// 发起权限、投票与确认这类门阀从这里接入，见 <see cref="ScenarioRequest"/>
+        /// 多人模式下服务器收到客户端请求时调用，位于场景自身的 <see cref="VaultScenario.AuthorizeRequest"/> 之后；
+        /// 任意全局钩子返回 <see langword="false"/> 都会以 <see cref="ScenarioRejectReason.Unauthorized"/> 拒绝请求。
+        /// 权限校验、投票与确认等拦截逻辑可从此处接入，见 <see cref="ScenarioRequest"/>
         /// </summary>
         /// <param name="scenario">请求涉及的场景实例，与 <see cref="ScenarioRequest.Instance"/> 相同</param>
-        /// <param name="request">客户端的请求</param>
+        /// <param name="request">客户端请求</param>
         public virtual bool AuthorizeRequest(VaultScenario scenario, ScenarioRequest request) => true;
 
         /// <summary>
-        /// 一块舞台的生成步骤收集完之后调用，可以追加、插入或移除步骤：其他模组借此往指定的舞台里加自己的内容。
-        /// 只在裁决端、只在需要生成时调用
+        /// 舞台的生成步骤收集完成后调用，可追加、插入或移除步骤，供外部模组向指定舞台注入内容。
+        /// 仅在权威端且需要重新生成时调用
         /// </summary>
         /// <param name="scenario">即将生成舞台的场景实例（尚未激活）</param>
-        /// <param name="passes">按执行顺序排列的生成步骤，可以直接改写这个列表</param>
+        /// <param name="passes">按执行顺序排列的生成步骤列表，可直接修改</param>
         public virtual void ModifyPasses(VaultScenario scenario, List<GenPass> passes) { }
 
         /// <summary>
-        /// 一块舞台即将生成时调用：世界已经清空并按舞台的尺寸定好，生成步骤尚未执行。只在裁决端、只在需要生成时调用，
-        /// 单人运行在生成线程上。生成步骤要读的世界状态（例如随转场带来的特殊种子旗标）在这里写入
+        /// 舞台即将生成时调用：世界已清空并按舞台尺寸初始化，生成步骤尚未执行。仅在权威端且需要重新生成时调用，
+        /// 单人模式下运行在生成线程。供生成步骤读取的世界状态（例如随转场传入的特殊种子标志）可在此写入
         /// </summary>
         /// <param name="scenario">即将生成舞台的场景实例（尚未激活）</param>
-        /// <param name="transition">这次换舞台，数据包已经由离开的一方写好</param>
+        /// <param name="transition">本次换舞台的转场对象，数据包已由离开方写入</param>
         public virtual void PreGenerate(VaultScenario scenario, ScenarioTransition transition) { }
 
         /// <summary>
-        /// 场景激活时最先调用，早于各节点与场景自身的 OnActivate。随转场带来的状态（继承的进度、数据包里的世界旗标）在这里写进世界，
-        /// 场景自己的 OnActivate 读到的就已经是带过来之后的值。时机与线程同 <see cref="OnActivate"/>
+        /// 场景激活时最先调用，早于各节点与场景自身的 OnActivate。用于将随转场携带的状态（继承进度、世界标志等）写入世界，
+        /// 使场景自身的 OnActivate 可直接读取最新值。执行时机与线程同 <see cref="OnActivate"/>
         /// </summary>
         /// <param name="scenario">正在激活的场景实例</param>
         /// <param name="transition">引起这次激活的转场</param>
@@ -64,8 +64,8 @@ namespace InnoVault.Scenarios
         public virtual void OnStart(VaultScenario scenario) { }
 
         /// <summary>
-        /// 玩家上次在这个舞台场景里保存退出，这次从菜单进入根世界后，是否换回去。
-        /// 返回空表示不表态；任意全局钩子表态后以最后一个表态为准，都不表态时看场景是否挂了 <see cref="Presets.ResumeOnRelog"/>
+        /// 玩家上次在此舞台场景中保存退出，重新进入根世界后是否自动切回该舞台。
+        /// 返回 <see langword="null"/> 表示不干预；多个全局钩子返回非空值时以最后一个为准，均返回 <see langword="null"/> 时按场景是否挂载 <see cref="Presets.ResumeOnRelog"/> 决定
         /// </summary>
         /// <param name="scenario">刚组合好、尚未激活的场景实例，只用于查询，不会被激活</param>
         public virtual bool? ResumeAfterRelog(VaultScenario scenario) => null;

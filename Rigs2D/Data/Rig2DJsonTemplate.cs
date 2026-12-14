@@ -25,7 +25,7 @@ namespace InnoVault.Rigs2D.Data
     public static class Rig2DJsonTemplate
     {
         /// <summary>
-        /// 单次展开允许的最大条目数（防手滑写出巨量克隆）
+        /// 单次展开允许的最大条目数（防止模板配置错误产生过大展开结果）
         /// </summary>
         public const int MaxRepeatCount = 4096;
 

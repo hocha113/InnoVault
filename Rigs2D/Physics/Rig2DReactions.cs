@@ -7,15 +7,14 @@ using System;
 namespace InnoVault.Rigs2D.Physics
 {
     /// <summary>
-    /// 骨架级受击反应层（<see cref="Rig2DInstance.Reactions"/>）：一记冲量打在某点，按"推力场"分到骨骼与肢体上，
-    /// 用衰减弹簧加性叠加，自己弹回零
-    /// <br/>推力场：作用点附近的一团速度 <c>v(x) = 冲量 × exp(−|x − 作用点|² / 半径²)</c>。按父先子后做一遍线性化正向运动学：
-    /// 根被推走一点（<see cref="RootGain"/>），每根骨的近端跟着父骨的实际运动走，自己再转一个角让尖端尽量贴合推力场
-    /// （胸口挨踹：脊柱下段后仰把胸口送走、头顶滞后 → 甩头，挂在肩上的手臂根被带走、手滞后 → 四肢往前甩）。
-    /// 骨角弹簧写在静息传播之前（受链式求解器的瞄准链 / 体态接续），肢体末端（IK、趾行腿、指向、持械，见 <see cref="IRig2DReactive"/>）
-    /// 另有一组目标偏移弹簧：末端相对肢根的滞后
-    /// <br/>顿帧：<c>rig.Step(0)</c> 时弹簧不走，期间打进来的冲量只攒速度，放开那一帧一起弹出来
-    /// <br/>空间：作用点与冲量都在骨架空间（画布骨架先换进画布空间，见 <see cref="Rig2DCanvas.Unmap"/>）；冲量单位 = 作用点处的速度（像素 / 帧）
+    /// 骨架级受击反应层（<see cref="Rig2DInstance.Reactions"/>）：在指定作用点施加冲量，按衰减推力场分配到各骨骼与肢体末端，
+    /// 通过阻尼弹簧叠加形变并自动回弹归零
+    /// <br/>推力场分布为 <c>v(x) = 冲量 × exp(−|x − 作用点|² / 半径²)</c>。按父到子顺序执行线性化正向运动学：
+    /// 根骨随 <see cref="RootGain"/> 产生位移，每根子骨的近端跟随父骨实际运动，再附加一个转角使尖端贴合推力场速度
+    /// （例如躯干受击时下段后仰、头部与四肢末端滞后产生惯性甩动）。
+    /// 骨角弹簧在静息传播前叠加，肢体末端求解器（见 <see cref="IRig2DReactive"/>）另有一组相对肢根滞后的偏移弹簧
+    /// <br/>顿帧期间（<c>rig.Step(0)</c>）弹簧不推进，期间施加的冲量仅累积速度，恢复推进时一并释放
+    /// <br/>坐标空间：作用点与冲量均位于骨架空间（画布骨架可先经 <see cref="Rig2DCanvas.Unmap"/> 转换），冲量单位为作用点处速度（像素 / 帧）
     /// </summary>
     public sealed class Rig2DReactions
     {
@@ -38,15 +37,15 @@ namespace InnoVault.Rigs2D.Physics
 
         /// <summary>所属骨架</summary>
         public Rig2DInstance Rig { get; }
-        /// <summary>推力场半径（Scale 为 1 的像素）：越大，一记打击牵动的骨越多</summary>
+        /// <summary>推力场半径（Scale 为 1 的像素）：越大，单次冲击影响的骨骼越多</summary>
         public float Radius { get; set; } = 140f;
-        /// <summary>骨角弹簧固有频率（赫兹）：越高回得越快</summary>
+        /// <summary>骨角弹簧固有频率（赫兹）：越高回弹越快</summary>
         public float Frequency { get; set; } = 2.4f;
-        /// <summary>骨角弹簧阻尼比（&lt; 1 有过冲余摆）</summary>
+        /// <summary>骨角弹簧阻尼比（小于 1 时有过冲余摆）</summary>
         public float DampingRatio { get; set; } = 0.4f;
         /// <summary>骨角整体增益</summary>
         public float Gain { get; set; } = 1f;
-        /// <summary>根被推走的比例（0 = 根钉死，只有骨链转）：站着挨打时骨盆被打得往后一坐</summary>
+        /// <summary>根骨受推位移比例（0 表示根骨固定、仅骨链旋转；非零时受击会带动根骨偏移）</summary>
         public float RootGain { get; set; } = 0.35f;
         /// <summary>单骨附加角上限（弧度）</summary>
         public float MaxAngle { get; set; } = 0.7f;
@@ -83,14 +82,14 @@ namespace InnoVault.Rigs2D.Physics
                 Array.Fill(gains, 1f);
                 solverGain = gains;
             }
-            //拓扑变了（热重载整副重建）：旧弹簧状态作废
+            //骨架拓扑变化（热重载重建）后清空原有弹簧状态
             Clear();
             ApplyDefinition();
         }
 
         /// <summary>
-        /// 从定义的 <c>"reactions"</c> 参数袋读取调参（没有这个块时不动当前值）：绑定与热重载后自动调用。
-        /// 块里写了 <c>bones</c> / <c>solvers</c> 时，未列出的骨 / 求解器增益回到 1
+        /// 从定义的 <c>reactions</c> 配置块读取参数（无该块时保持当前值），在绑定与热重载后自动调用。
+        /// 配置块中包含 <c>bones</c> 或 <c>solvers</c> 时，未列出的骨骼或求解器增益重置为 1
         /// </summary>
         public void ApplyDefinition() {
             Solver2DDef p = Rig.Definition?.ReactionParams;
@@ -155,7 +154,7 @@ namespace InnoVault.Rigs2D.Physics
         public float BoneGain(int bone) => (uint)bone < (uint)boneGain.Length ? boneGain[bone] : 0f;
 
         /// <summary>
-        /// 单个肢体求解器的末端增益（缺省 1；0 = 不甩这条肢）
+        /// 单个肢体求解器的末端增益（默认 1；0 表示该肢体不产生末端滞后反应）
         /// </summary>
         public void SetSolverGain(Rig2DSolver solver, float gain) {
             if (solver != null && solver.Rig == Rig && (uint)solver.Slot < (uint)solverGain.Length) {
@@ -176,13 +175,13 @@ namespace InnoVault.Rigs2D.Physics
         //==================== 打击 ====================
 
         /// <summary>
-        /// 一记打击：<paramref name="contact"/> 处受 <paramref name="impulse"/>（作用点处的速度，像素 / 帧，骨架空间），
-        /// 按推力场给每根骨一个角速度踢、每条肢体末端一个滞后速度。多记打击累加；顿帧期间只攒不动
+        /// 施加一次受击冲量：在 <paramref name="contact"/> 处施加 <paramref name="impulse"/>（作用点速度，像素 / 帧，骨架空间），
+        /// 按推力场为各骨骼叠加角速度、为各肢体末端叠加滞后速度。多次冲量会累加；顿帧期间仅累积速度而不推进回弹
         /// </summary>
         /// <param name="contact">作用点（骨架空间）</param>
         /// <param name="impulse">冲量（作用点处的速度）</param>
-        /// <param name="gain">本记倍率</param>
-        /// <param name="radius">本记推力场半径（Scale 为 1 的像素，≤ 0 取 <see cref="Radius"/>）</param>
+        /// <param name="gain">本次冲量倍率</param>
+        /// <param name="radius">本次推力场半径（Scale 为 1 的像素，≤ 0 取 <see cref="Radius"/>）</param>
         public void Hit(Vector2 contact, Vector2 impulse, float gain = 1f, float radius = -1f) {
             Rig2DDefinition def = Rig.Definition;
             if (def == null || Rig.Bones.Length == 0 || angle.Length != Rig.Bones.Length) {
@@ -196,7 +195,7 @@ namespace InnoVault.Rigs2D.Physics
             float inv = 1f / MathF.Max(r * r, 1f);
             Vector2 j = impulse * gain;
 
-            //根：被推走一截（弹簧拉回）
+            //根骨受推偏移，随后由弹簧拉回
             Vector2 rootV = j * MathF.Exp(-Vector2.DistanceSquared(Rig.RootPosition, contact) * inv) * RootGain;
             rootVelocity += rootV;
 

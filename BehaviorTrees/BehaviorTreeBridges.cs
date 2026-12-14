@@ -4,23 +4,21 @@ using System;
 namespace InnoVault.BehaviorTrees
 {
     /// <summary>
-    /// "把一棵行为树包装成<see cref="IVaultState{TContext}"/>" 的桥接节点<br/>
-    /// 进入该状态时<see cref="BTNode{TContext}.Reset"/>子树，每帧<see cref="OnUpdate"/>用宿主<see cref="VaultStateMachine{TContext}.Blackboard"/>去 tick<br/>
-    /// 当子树返回非<see cref="BTStatus.Running"/>时，框架根据"成功 → <see cref="OnSuccessTransition"/>" / "失败 → <see cref="OnFailureTransition"/>"决定外层切换<br/><br/>
-    /// 当对应方向的转移工厂为<see langword="null"/>（或返回<see langword="null"/>）时，<br/>
-    /// 本状态会在<b>下一帧</b>主动调用<see cref="BTNode{TContext}.Reset"/>整棵 BT，让"循环执行 BT"成为可预测的默认行为，<br/>
-    /// 而不是默默从上一次的脏状态继续 tick
+    /// 将一棵行为树包装为 <see cref="IVaultState{TContext}"/> 的桥接状态<br/>
+    /// 进入状态时调用 <see cref="BTNode{TContext}.Reset"/>，每帧 <see cref="OnUpdate"/> 使用宿主 <see cref="VaultStateMachine{TContext}.Blackboard"/> 驱动子树<br/>
+    /// 子树返回非 <see cref="BTStatus.Running"/> 时，按 <see cref="OnSuccessTransition"/> 或 <see cref="OnFailureTransition"/> 决定是否切换外层状态；<br/>
+    /// 若对应工厂为空或返回 <see langword="null"/>，下一帧更新前会自动重置整棵行为树以循环执行
     /// </summary>
     public sealed class BehaviorTreeAsState<TContext> : VaultState<TContext>
     {
         private readonly BTNode<TContext> _root;
         private BTStatus _lastTick = BTStatus.Running;
-        //标记上一帧 BT 已经 settle 但没有发生外层切换，本帧必须 reset 后再 tick
+        //标记上一帧行为树已结束但未触发外层切换，下一帧前需先重置
         private bool _needsRestartNextTick;
 
-        /// <summary>BT 返回<see cref="BTStatus.Success"/>时的"下一状态"工厂，可为<see langword="null"/>表示保持当前状态</summary>
+        /// <summary>行为树返回 <see cref="BTStatus.Success"/> 时的目标状态工厂，为 <see langword="null"/> 表示保持当前状态</summary>
         public Func<IVaultState<TContext>> OnSuccessTransition { get; init; }
-        /// <summary>BT 返回<see cref="BTStatus.Failure"/>时的"下一状态"工厂，可为<see langword="null"/>表示保持当前状态</summary>
+        /// <summary>行为树返回 <see cref="BTStatus.Failure"/> 时的目标状态工厂，为 <see langword="null"/> 表示保持当前状态</summary>
         public Func<IVaultState<TContext>> OnFailureTransition { get; init; }
 
         /// <summary>构造一个 BT 包装状态</summary>
@@ -49,7 +47,7 @@ namespace InnoVault.BehaviorTrees
                 BTStatus.Failure => OnFailureTransition?.Invoke(),
                 _ => null,
             };
-            //BT 已 settle 但没有切换出去：下一帧前需要 reset，否则等同于"上次的 _index = 0 状态" + "可能脏的子节点"继续跑
+            //行为树已结束且未切换状态，标记下一帧先重置再继续执行
             if (_lastTick != BTStatus.Running && next == null) {
                 _needsRestartNextTick = true;
             }
@@ -65,14 +63,10 @@ namespace InnoVault.BehaviorTrees
     }
 
     /// <summary>
-    /// "把一台<see cref="VaultStateMachine{TContext}"/>包装成<see cref="BTNode{TContext}"/>" 的桥接叶<br/>
-    /// 每帧<see cref="Tick"/>调用<see cref="VaultStateMachine{TContext}.Update"/>，<br/>
-    /// 当状态机<see cref="VaultStateMachine{TContext}.IsTerminated"/>为<see langword="true"/>时，<br/>
-    /// 根据<see cref="SuccessOnTerminate"/>决定整体返回 <see cref="BTStatus.Success"/> 或 <see cref="BTStatus.Failure"/>，否则返回 <see cref="BTStatus.Running"/><br/><br/>
-    /// <b>黑板共享约定</b>：BT 在<see cref="Tick"/>时会把上层<see cref="Blackboard"/>传进来；要让内层状态机也读到同一份黑板，<br/>
-    /// 请在构造内层<see cref="VaultStateMachine{TContext}"/>时通过<see cref="VaultStateMachineBuilder{TContext}.WithBlackboard"/>注入<br/>
-    /// （或直接<c>new VaultStateMachine&lt;TContext&gt;(ctx, sharedBlackboard)</c>）；<br/>
-    /// 否则内层状态机会持有一份自己私有的黑板，无法与外层 BT 通过黑板互通
+    /// 将一台 <see cref="VaultStateMachine{TContext}"/> 包装为 <see cref="BTNode{TContext}"/> 的桥接叶节点<br/>
+    /// 每帧 <see cref="Tick"/> 调用 <see cref="VaultStateMachine{TContext}.Update"/>；当状态机 <see cref="VaultStateMachine{TContext}.IsTerminated"/> 为 <see langword="true"/> 时，<br/>
+    /// 根据 <see cref="SuccessOnTerminate"/> 返回 <see cref="BTStatus.Success"/> 或 <see cref="BTStatus.Failure"/>，否则返回 <see cref="BTStatus.Running"/><br/>
+    /// 如需与外层行为树共享 <see cref="Blackboard"/>，请在构造内层状态机时通过 <see cref="VaultStateMachineBuilder{TContext}.WithBlackboard"/> 传入同一黑板实例
     /// </summary>
     public sealed class VaultStateMachineAsBtLeaf<TContext> : BTNode<TContext>
     {
@@ -115,8 +109,7 @@ namespace InnoVault.BehaviorTrees
         /// <inheritdoc/>
         public override void Reset() {
             base.Reset();
-            //外层 BT Reset 后，要让本叶能再次返回 Running——否则上次的 IsTerminated 会让叶节点永远返回 Success/Failure
-            //内层状态机自身的 CurrentState / Blackboard 仍保留，由业务自行决定是否需要更彻底的 Restart(...)
+            //外层重置后清除终止标记以便重新返回 Running；当前状态与黑板保留，需要彻底重启时由调用方调用 Restart
             _machine.ResetTerminated();
         }
     }

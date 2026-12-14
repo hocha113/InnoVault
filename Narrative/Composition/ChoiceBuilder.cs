@@ -25,7 +25,7 @@ namespace InnoVault.Narrative.Composition
         }
 
         /// <summary>
-        /// 允许 Skip 飞过本选择的回调副作用（选项本身仍是停顿点；仅影响「因 OnEnter/OnExit 而额外挡 Skip」的语义）
+        /// 允许跳过本选择节点的回调副作用（选项本身仍会暂停；仅控制不因 OnEnter/OnExit 而额外阻止跳过）
         /// </summary>
         /// <param name="allow">为 true 时标记 <see cref="NarrativeNode.AllowSkipThrough"/></param>
         public ChoiceBuilder AllowSkipThrough(bool allow = true) {

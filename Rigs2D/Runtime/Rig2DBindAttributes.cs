@@ -3,7 +3,7 @@ using System;
 namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
-    /// 声明式句柄绑定的基类：标在消费方对象的实例字段 / 属性上，
+    /// 声明式句柄绑定的基类：标记在调用方对象的实例字段或属性上，
     /// <see cref="Rig2DInstance.Bind"/> 按名把骨骼 / 贴图件下标或求解器引用填进来，热重载重绑后自动重填
     /// <br/>不写名字时取成员名；<see cref="Count"/> &gt; 0 时每个名字视作 <c>string.Format</c> 模板，
     /// 用 <see cref="Start"/> 起的序号展开（<c>"leg{0}"</c> → leg0, leg1, …）

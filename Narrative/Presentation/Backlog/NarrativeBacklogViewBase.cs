@@ -127,7 +127,7 @@ namespace InnoVault.Narrative.Presentation.Backlog
             }
         }
 
-        /// <summary>处理滚动、滚动条拖拽、关闭按钮与点击空白关闭，consumer 可覆写以扩展</summary>
+        /// <summary>处理滚动、滚动条拖拽、关闭按钮与点击空白关闭，子类可覆写以扩展</summary>
         protected virtual void HandleInput() {
             Point mouse = new(Main.mouseX, Main.mouseY);
             bool overPanel = Layout.PanelRect.Contains(mouse);

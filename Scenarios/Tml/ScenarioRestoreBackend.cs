@@ -255,7 +255,7 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //这片范围的物块整块换过之后，有画面的一端善后：刷新地图，把被埋住的本地玩家挪出来
+        //区域物块批量还原后在客户端刷新地图并防止本地玩家卡入实体物块
         internal static void Settle(Rectangle rect) {
             RefreshMap(rect);
             Unstick(Main.LocalPlayer, rect);
@@ -296,7 +296,7 @@ namespace InnoVault.Scenarios
             Main.refreshMap = true;
         }
 
-        //写回后玩家被埋在物块里时往上挪到第一个空位
+        //写回后若玩家与实体物块重叠，向上移至最近空位
         private static void Unstick(Player player, Rectangle rect) {
             if (player == null || !player.active) {
                 return;
@@ -396,7 +396,7 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //只从表里移除，不调用 OnKill：这是把时间倒回去，不是把东西拆掉
+        //直接从注册表移除而不调用 OnKill，避免还原区域时触发拆毁回调
         private static void RemoveTileEntities(Rectangle rect) {
             List<Point16> positions = [];
             foreach (Point16 position in TileEntity.ByPosition.Keys) {

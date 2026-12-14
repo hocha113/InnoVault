@@ -10,7 +10,7 @@ namespace InnoVault.Actors
     /// <see cref="SolidActor"/> 的玩家承载驱动器
     /// <para>
     /// 阻挡 / 站立判定由 <see cref="SolidActorCollision"/> 的碰撞注入负责；本类补两件原版碰撞函数无法表达的事：
-    /// 1. 在玩家物理更新前把平台本帧位移传导给玩家（"被平台带着走"）
+    /// 1. 在玩家物理更新前把平台本帧位移传导给玩家（随平台同步移动）
     /// 2. 在物理更新后修正与移动固体相关的速度（相对运动互穿、顶头时保留微小下落速度以免误判为落地）
     /// </para>
     /// </summary>
@@ -63,7 +63,7 @@ namespace InnoVault.Actors
             }
         }
 
-        //上一帧或本帧顶面都算"站在上面"，避免平台先位移后判定失败
+        //上一帧或本帧顶面均判定为站在平台上，避免平台先位移导致判定失败
         private bool IsStandingOn(Rectangle player, SolidActor box) {
             if (Player.velocity.Y < 0f) {
                 return false;
@@ -72,7 +72,7 @@ namespace InnoVault.Actors
             return IsStandingOnFooting(player, prevBox) || IsStandingOnFooting(player, box.SolidBox);
         }
 
-        //玩家底部贴着实体顶面，判定为"站在该实体上"
+        //玩家底部贴着实体顶面时判定为站在该实体上
         private static bool IsStandingOnFooting(Rectangle player, Rectangle box) {
             bool horizontalOverlap = player.Right > box.Left && player.Left < box.Right;
             if (!horizontalOverlap) {
@@ -99,7 +99,7 @@ namespace InnoVault.Actors
             }
         }
 
-        //把玩家锁定为"稳定站在该固体上"的接地状态，消除升降平台上的抖动与扑翅
+        //把玩家锁定为稳定站在该固体上的接地状态，消除升降平台上的抖动与扑翅
         //清除向下速度 + 复位 fallStart，使后续动画 / 落地判定不会把玩家当成腾空
         private void GroundOn(SolidActor box) {
             //向下速度清零（接地）；上升速度（跳跃 / 弹床）保留，避免吞掉起跳
@@ -115,7 +115,7 @@ namespace InnoVault.Actors
                 Player.position.Y += gap;
             }
 
-            //复位 fallStart：让原版的下落 / 摔伤 / 动画状态机不把"被平台带动"误认为坠落
+            //复位 fallStart：避免原版下落、摔伤与动画状态机将随平台下降误判为坠落
             Player.fallStart = (int)(Player.position.Y / 16f);
         }
 
@@ -154,7 +154,7 @@ namespace InnoVault.Actors
             return player.Top <= box.Bottom + 2 && player.Bottom > box.Center.Y;
         }
 
-        //消去玩家相对盒子的"向墙内"速度分量，解决相反速度互穿
+        //消去玩家相对盒子指向墙内的速度分量，解决相反速度互穿
         private static void ResolveHorizontalBlockVelocity(Player player, Rectangle playerBox, Rectangle box, SolidActor carrier) {
             float overlapX = Math.Min(playerBox.Right, box.Right) - Math.Max(playerBox.Left, box.Left);
             float overlapY = Math.Min(playerBox.Bottom, box.Bottom) - Math.Max(playerBox.Top, box.Top);

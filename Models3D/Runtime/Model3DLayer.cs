@@ -22,7 +22,7 @@ namespace InnoVault.Models3D.Runtime
         /// </summary>
         AfterPlayers,
         /// <summary>
-        /// 默认层，时机略晚于实体绘制，相当于通用世界 FX 层
+        /// 水体和电线之后、地狱火环之前的世界特效层
         /// </summary>
         BeforeInfernoRings,
     }

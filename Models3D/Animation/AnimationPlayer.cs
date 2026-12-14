@@ -11,7 +11,7 @@ namespace InnoVault.Models3D.Animation
     /// 并把结果写入 <see cref="SkinningPalette"/>，供渲染器读取做 CPU 蒙皮
     /// <br/>支持两段 Clip 之间的线性 cross-fade：调用 <see cref="Play(string, float, bool)"/> 传入
     /// <c>fadeIn &gt; 0</c> 即可在 <c>fadeIn</c> 秒内从旧姿态过渡到新姿态
-    /// <br/>调用方可选择让渲染器自动驱动时间（默认）或自己调 <see cref="Tick(float)"/>
+    /// <br/>默认随绘制推进；将 <see cref="UpdateMode"/> 设为 <see cref="AnimationUpdateMode.Manual"/> 后由逻辑层推进
     /// </summary>
     public sealed class AnimationPlayer
     {
@@ -32,7 +32,7 @@ namespace InnoVault.Models3D.Animation
         public float Time;
         /// <summary>
         /// 播放速率
-        /// <br/>负值用于反向播放，例如卷轴回卷
+        /// <br/>负值用于反向播放
         /// </summary>
         public float Speed = 1f;
         /// <summary>
@@ -46,24 +46,48 @@ namespace InnoVault.Models3D.Animation
         /// </summary>
         public bool Paused;
 
+        /// <summary>默认由渲染器驱动。手动模式下绘制只采样，不会再次推进时间。</summary>
+        public AnimationUpdateMode UpdateMode {
+            get => _updateMode;
+            set {
+                if (value != _updateMode) {
+                    _updateMode = value;
+                    LastDriverTotalSeconds = -1;
+                }
+            }
+        }
+
+        /// <summary>当前片段的归一化进度。设置进度不会触发完成事件。</summary>
+        public float Progress {
+            get => Current?.Duration > 0f ? Math.Clamp(Time / Current.Duration, 0f, 1f) : 0f;
+            set => Time = (Current?.Duration ?? 0f) * Math.Clamp(value, 0f, 1f);
+        }
+
+        /// <summary>非循环播放从片段内部抵达终点（倒放时为起点）时触发一次。</summary>
+        public event Action<Model3DAnimationClip> Completed;
+
+        private AnimationUpdateMode _updateMode;
+        private (Model3DAnimationClip current, float time, Model3DAnimationClip previous, float previousTime, float weight) _sampledPose;
+        internal ulong PoseVersion { get; private set; }
+
         /// <summary>
         /// 临时调试开关：开启后会通过 <see cref="VaultMod"/> 日志输出一次性的骨架/IBM/bindGlobal/skinMatrix 信息，
-        /// 并按帧间隔输出 Time 与 leaf joint 当前 TRS / skinMatrix，用于诊断"动画不动"类问题
+        /// 并按帧间隔输出 Time 与 leaf joint 当前 TRS / skinMatrix，用于诊断动画静止类问题
         /// <br/>非诊断场景下应保持 false
         /// </summary>
         public bool Diagnostic;
 
         /// <summary>
-        /// 渲染器跨帧追踪的"上次推进时所用的全局时刻"，单位秒
+        /// 渲染器跨帧追踪的上次推进所用全局时刻，单位秒
         /// <br/>由 <see cref="Runtime.Model3DRenderer.DrawInstance"/> 在调用 <see cref="Update"/> 之前
         /// 写入，用差值方式得到稳定的 deltaSeconds。负值表示尚未被任何渲染帧驱动过
-        /// <br/>外部一般无需读写；仅在自己手动调度时用作"避免双倍推进"的开关
+        /// <br/>外部无需读写；手动调度请使用 <see cref="UpdateMode"/>
         /// </summary>
         public double LastDriverTotalSeconds = -1.0;
         //诊断状态：首帧 dump 标记 + SamplePose 计数器
         private bool _diagHeaderLogged;
         private int _diagSampleCount;
-        //周期：每 N 次 SamplePose 打印一次"运行时摘要"，60 ≈ 1 秒
+        //周期：每 N 次 SamplePose 打印一次运行时摘要，60 ≈ 1 秒
         private const int DiagPeriodSamples = 60;
 
         /// <summary>
@@ -71,7 +95,7 @@ namespace InnoVault.Models3D.Animation
         /// </summary>
         public Model3DAnimationClip Previous { get; private set; }
         /// <summary>
-        /// 上一段 Clip 的播放时间（cross-fade 期间继续推进，营造"上一段未停"的效果）
+        /// 上一段 Clip 的播放时间（cross-fade 期间继续推进，使过渡期间上一段保持连续）
         /// </summary>
         public float PreviousTime;
         /// <summary>
@@ -176,7 +200,7 @@ namespace InnoVault.Models3D.Animation
         /// 直接播放给定 Clip
         /// <br/>当 <paramref name="fadeIn"/> &gt; 0 时，先把当前姿态（Clip + Time + Speed）拍快照到 Previous，
         /// 再切换 Current。哪怕新旧 Clip 是同一段，也会触发 cross-fade，
-        /// 用来实现"调头继续播"等场景（先以旧 Speed 继续衰减，新 Speed 同步淡入）
+        /// 用于实现反向或平滑过渡（旧速率继续衰减，新速率同步淡入）
         /// </summary>
         /// <param name="clip">目标 Clip</param>
         /// <param name="fadeIn">cross-fade 时长</param>
@@ -204,9 +228,9 @@ namespace InnoVault.Models3D.Animation
                 FadeDuration = 0f;
                 FadeElapsed = 0f;
             }
-            //同 Clip 时若未要求 restart 则保留 Time，体感上是"在原位置继续推进"
+            //同 Clip 时若未要求 restart 则保留 Time，从当前位置继续推进
             if (Current != clip || restart) {
-                Time = 0f;
+                Time = !Loop && Speed < 0f ? clip.Duration : 0f;
             }
             Current = clip;
         }
@@ -238,13 +262,14 @@ namespace InnoVault.Models3D.Animation
 
         /// <summary>
         /// 不论暂停状态，按 <see cref="Speed"/> 推进时间
-        /// <br/>用于外部逻辑驱动；调用方需保证不会与 <see cref="Update(float)"/> 同帧叠加导致双倍速
+        /// <br/>用于外部逻辑驱动；先设为 <see cref="AnimationUpdateMode.Manual"/>，防止渲染器重复推进
         /// </summary>
         /// <param name="deltaSeconds">推进的秒数</param>
         public void Tick(float deltaSeconds) {
             if (Current == null) {
                 return;
             }
+            float prior = Time;
             Time = AdvanceTime(Time, deltaSeconds * Speed, Current.Duration, Loop);
             if (Previous != null) {
                 PreviousTime = AdvanceTime(PreviousTime, deltaSeconds * PreviousSpeed, Previous.Duration, PreviousLoop);
@@ -260,16 +285,39 @@ namespace InnoVault.Models3D.Animation
                     Previous = null;
                 }
             }
+            if (!Loop && Current.Duration > 0f
+                && ((prior < Current.Duration && Time >= Current.Duration) || (prior > 0f && Time <= 0f))) {
+                Completed?.Invoke(Current);
+            }
+        }
+
+        /// <summary>读取当前姿态的关节全局矩阵（模型源空间，不含逆绑定矩阵、导入变换和实例变换）。不推进时间。</summary>
+        public bool TryGetJointTransform(int skeletonIndex, int jointIndex, out Matrix transform) {
+            transform = Matrix.Identity;
+            if ((uint)skeletonIndex >= (uint)_globalMatrices.Length
+                || (uint)jointIndex >= (uint)_globalMatrices[skeletonIndex].Length) {
+                return false;
+            }
+            EnsurePose();
+            transform = _globalMatrices[skeletonIndex][jointIndex];
+            return true;
+        }
+
+        private float FadeWeight => IsFading ? MathHelper.Clamp(FadeElapsed / FadeDuration, 0f, 1f) : 1f;
+
+        internal void EnsurePose() {
+            if (PoseVersion == 0 || _sampledPose != (Current, Time, Previous, PreviousTime, FadeWeight)) {
+                SamplePose();
+            }
         }
 
         /// <summary>
         /// 把当前姿态采样写入每个骨架的 <see cref="SkinningPalette"/>
-        /// <br/>必须在 <see cref="Update(float)"/> / <see cref="Tick(float)"/> 之后调用，
-        /// 渲染器会在每帧绘制前自动完成；外部一般无需手动调
+        /// <br/>渲染和挂点查询会按需采样。直接修改关键帧数组后可调用此方法强制刷新
         /// </summary>
         public void SamplePose() {
             int skeletonCount = _palettes.Length;
-            float fadeWeight = IsFading ? MathHelper.Clamp(FadeElapsed / FadeDuration, 0f, 1f) : 1f;
+            float fadeWeight = FadeWeight;
 
             for (int s = 0; s < skeletonCount; s++) {
                 Model3DSkeleton skel = Model.Skeletons[s];
@@ -288,6 +336,8 @@ namespace InnoVault.Models3D.Animation
                 BuildPalette(skel, _globalMatrices[s], _palettes[s]);
             }
 
+            _sampledPose = (Current, Time, Previous, PreviousTime, fadeWeight);
+            PoseVersion++;
             if (Diagnostic) {
                 if (!_diagHeaderLogged) {
                     LogDiagnosticHeader();
@@ -477,8 +527,8 @@ namespace InnoVault.Models3D.Animation
                 int j = order[k];
                 int parent = skel.ParentIndices[j];
                 if (parent < 0 || parent >= count) {
-                    //root joint：起点是场景图中"非 joint 祖先链"的世界矩阵
-                    //——XNA row-vector 约定下，global = local * prefix，保证蒙皮结果与 IBM 同处 scene-root 空间
+                    //root joint：起点是场景图中非 joint 祖先链的世界矩阵
+                    //在 XNA row-vector 约定下，global = local * prefix，保证蒙皮结果与 IBM 同处 scene-root 空间
                     Matrix prefix = prefixes != null && (uint)j < (uint)prefixes.Length ? prefixes[j] : Matrix.Identity;
                     global[j] = local[j] * prefix;
                 }

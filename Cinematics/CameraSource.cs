@@ -10,7 +10,7 @@ namespace InnoVault.Cinematics
     /// 再按自己的混合权重盖上去。<see cref="Active"/> 变真时权重在 <see cref="BlendInFrames"/> 帧内升到 1，变假时在 <see cref="BlendOutFrames"/> 帧内降回 0，
     /// 所以任何来源的进出都是平滑的，下层在变也跟得上
     /// <br/>最底层是原版镜头（含其他模组 <c>ModifyScreenPosition</c> 直接写的结果）；整栈在所有模组的 <c>ModifyScreenPosition</c> 之后才应用，
-    /// 直接写 <c>Main.screenPosition</c> 的旧写法照常生效、成为底层
+    /// 直接写 <c>Main.screenPosition</c> 的逻辑照常生效并作为底层
     /// <br/>只在客户端运行；来源对象由登记方持有，卸载时 InnoVault 清空登记
     /// </summary>
     public abstract class CameraSource
@@ -46,7 +46,7 @@ namespace InnoVault.Cinematics
         public virtual void Update(in CameraState below) { }
 
         /// <summary>
-        /// 给出本层想要的镜头。返回 <see langword="false"/> = 本帧不表态（这一层跳过）
+        /// 给出本层想要的镜头。返回 <see langword="false"/> 表示本帧跳过该层
         /// </summary>
         /// <param name="below">下面各层合成好的镜头</param>
         /// <param name="shot">本层想要的镜头</param>
@@ -54,7 +54,7 @@ namespace InnoVault.Cinematics
 
         /// <summary>
         /// 权重从 0 开始升起的那一帧调用（<paramref name="current"/> = 上一帧玩家实际看到的镜头）：
-        /// 平滑型来源在这里从"当前画面"起步，而不是从某个原始镜头跳过来
+        /// 平滑型来源可在此从当前画面起步，避免从原始镜头直接跳变
         /// </summary>
         public virtual void OnBlendStart(in CameraState current) { }
     }

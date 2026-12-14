@@ -450,7 +450,7 @@ namespace InnoVault.GameSystem
                     }
                 }
                 else {
-                    //不可寻址流回退旧路径：先把负载完整读出，保证无论能否解析都对齐到下一块
+                    //不可寻址流回退路径：先把负载完整读出，保证无论能否解析都对齐到下一块
                     byte[] payload = binaryReader.ReadBytes(len);
                     try {
                         if (instance != null) {
@@ -796,7 +796,7 @@ namespace InnoVault.GameSystem
             {
                 onNPCAI_Method = GetMethodInfo("NPCAI");
                 if (onNPCAI_Method != null) {
-                    //提升到最外层，避免其他模组（如 MEAC）后挂的无配置钩子包裹在外层并跳过 orig，导致 NPCOverride 的 AI 派发被整体绕过
+                    //提升到最外层，避免其他模组后挂的钩子包裹在外层并跳过 orig，导致 NPCOverride 的 AI 派发被整体绕过
                     VaultHook.Add(onNPCAI_Method, OnNPCAIHook, VaultHook.DefaultHookPriority);
                 }
                 else {

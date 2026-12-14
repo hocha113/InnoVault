@@ -7,7 +7,7 @@ namespace InnoVault.Models3D.Wavefront
     /// 表示一个 OBJ 面顶点上的索引三元组（位置/UV/法线）
     /// <br/>OBJ 中 -1 表示该分量不存在
     /// </summary>
-    public readonly struct ObjFaceVertex
+    public readonly struct ObjFaceVertex : System.IEquatable<ObjFaceVertex>
     {
         /// <summary>
         /// 位置索引（0 基），不存在时为 -1
@@ -30,6 +30,13 @@ namespace InnoVault.Models3D.Wavefront
             TexCoord = texCoord;
             Normal = normal;
         }
+
+        /// <inheritdoc/>
+        public bool Equals(ObjFaceVertex other) => Position == other.Position && TexCoord == other.TexCoord && Normal == other.Normal;
+        /// <inheritdoc/>
+        public override bool Equals(object obj) => obj is ObjFaceVertex other && Equals(other);
+        /// <inheritdoc/>
+        public override int GetHashCode() => System.HashCode.Combine(Position, TexCoord, Normal);
     }
 
     /// <summary>

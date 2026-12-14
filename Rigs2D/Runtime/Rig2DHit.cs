@@ -4,9 +4,9 @@ using System;
 namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
-    /// 从骨骼位姿出判定的几何助手：把一根骨看成"线段 + 半径"的胶囊，给逐节碰撞 / 触碰 / 拾取用
-    /// <br/>只读骨骼，不碰实体；判定结果是否作用于 gameplay 由消费方决定（联机下两端骨骼由同输入算出，判定一致）
-    /// <br/>胶囊对矩形的相交（<c>BoneCapsuleIntersects</c> / <c>AnyBoneIntersects</c>）沿用原版线段判定，在游戏宿主分部里
+    /// 从骨骼位姿进行几何判定的工具类：将骨骼视为由线段与半径组成的胶囊，用于逐节碰撞、接触或拾取检测
+    /// <br/>只读骨骼状态，不接触实体；判定结果是否应用于游戏逻辑由调用方决定（联机下同输入产出同结果）
+    /// <br/>胶囊与矩形相交（<c>BoneCapsuleIntersects</c> / <c>AnyBoneIntersects</c>）沿用原版线段判定，位于游戏运行时分部
     /// </summary>
     public static partial class Rig2DHit
     {

@@ -4,10 +4,10 @@ using Terraria.Localization;
 namespace InnoVault.Scenarios.Presets
 {
     /// <summary>
-    /// 预设组件：身处挂了它的舞台场景时，暂停菜单（设置窗口）下方多出一个返回按钮，点一下就离开这块舞台：缺省回主世界，
-    /// 指定了 <see cref="Destination"/> 时换到那块舞台（多人模式下是发给服务器的请求，照常经裁决钩子）<br/>
-    /// 进出要经过自己的入口（先做检查、演出或表决）的模组派生一个子类，重写 <see cref="Request"/><br/>
-    /// 不挂时暂停菜单保持原样，怎么离开由场景自己决定。在舞台里保存并退出后下次进来去哪里，见 <see cref="ResumeOnRelog"/>
+    /// 预设组件：处于挂载该组件的舞台场景时，暂停菜单（设置窗口）下方会显示返回按钮。点击后离开当前舞台：默认返回主世界，
+    /// 指定 <see cref="Destination"/> 时切换至目标舞台（多人模式下转为发往服务器的请求，照常经过授权钩子）<br/>
+    /// 如需在离开前执行自定义检查、演出或投票，可派生子类并重写 <see cref="Request"/><br/>
+    /// 未挂载时暂停菜单保持原样。舞台内保存退出后的重登去向见 <see cref="ResumeOnRelog"/>
     /// </summary>
     public class PauseMenuReturn : ScenarioComponent
     {
@@ -25,13 +25,13 @@ namespace InnoVault.Scenarios.Presets
         public Type Destination { get; init; }
 
         /// <summary>
-        /// 按钮此刻能不能点，缺省看导演层此刻能不能受理换舞台请求（<see cref="ScenarioDirector.TravelAvailability"/>）。不能点时按钮照常显示，点了只有一声提示音
+        /// 按钮当前是否可点击，默认取决于导演层是否允许换舞台（<see cref="ScenarioDirector.TravelAvailability"/>）。不可用时按钮仍显示，点击仅播放提示音
         /// </summary>
         protected internal virtual bool Available => ScenarioDirector.TravelAvailability == ScenarioRejectReason.None;
 
         /// <summary>
-        /// 点下按钮时调用（主线程，只在点按钮的那个客户端上），返回请求有没有被受理：受理后设置窗口随之收起。
-        /// 缺省按 <see cref="Destination"/> 与 <see cref="Anchor"/> 向导演层发起；重写它可以改走自己的进出入口
+        /// 点击按钮时在触发端主线程调用，返回请求是否被受理（受理后自动关闭设置窗口）。
+        /// 默认按 <see cref="Destination"/> 与 <see cref="Anchor"/> 发起切换；可重写以接入自定义离开流程
         /// </summary>
         protected internal virtual bool Request() {
             ScenarioResult result = Destination == null

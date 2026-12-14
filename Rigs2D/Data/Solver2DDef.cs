@@ -6,7 +6,7 @@ using System.Collections.Generic;
 namespace InnoVault.Rigs2D.Data
 {
     /// <summary>
-    /// 一个求解器的静态定义：类型名、命名、参与的骨骼与一袋参数
+    /// 一个求解器的静态定义：类型名、名称、参与骨骼与参数表
     /// <br/>参数以 <see cref="JObject"/> 原样保留，由具体求解器在 <c>Configure</c> 里按键读取，
     /// 因此新增求解器类型不需要改动数据层；类型名经 <c>Rig2DSolverRegistry</c> 查找工厂
     /// </summary>
@@ -25,7 +25,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public List<string> Bones { get; } = [];
         /// <summary>
-        /// 参数袋；<see langword="null"/> 视为空
+        /// 参数表；<see langword="null"/> 视为空
         /// </summary>
         public JObject Params { get; set; }
 
@@ -208,7 +208,7 @@ namespace InnoVault.Rigs2D.Data
         }
 
         /// <summary>
-        /// 复制一份定义（参数袋深拷贝，不含已解析索引）
+        /// 复制一份定义（参数表深拷贝，不含已解析索引）
         /// </summary>
         public Solver2DDef Clone() {
             Solver2DDef c = new() {

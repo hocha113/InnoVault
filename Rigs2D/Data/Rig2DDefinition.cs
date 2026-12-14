@@ -45,7 +45,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public List<Animation.Rig2DClip> Clips { get; } = [];
         /// <summary>
-        /// 通道表（可选）：动画层与消费方写通道，绑定把值落到骨骼 / 求解器 / 件 / 带 / 根
+        /// 通道表（可选）：动画层与调用方写入通道，绑定将值同步到骨骼、求解器、贴图件、带状件、网格件或根变换
         /// </summary>
         public List<Channel2DDef> Channels { get; } = [];
         /// <summary>
@@ -70,13 +70,13 @@ namespace InnoVault.Rigs2D.Data
         public Dictionary<string, List<Hitbox2DDef>> Hitboxes { get; } = new(StringComparer.Ordinal);
 
         /// <summary>
-        /// 整身刚体参数袋（JSON <c>"body": { ... }</c>，可空）：<see cref="Physics.Rig2DBody"/> 构造时与每次热重载后读取，
-        /// 键名同其属性名的小驼峰（<c>mass</c> / <c>spinScale</c> / <c>friction</c> / <c>gravity: [x, y]</c> / <c>group</c> …）；取值方法同求解器条目
+        /// 整身刚体配置参数（JSON <c>"body": { ... }</c>，可空）：<see cref="Physics.Rig2DBody"/> 构造与热重载后读取，
+        /// 键名对应其属性名的小驼峰（<c>mass</c> / <c>spinScale</c> / <c>friction</c> / <c>gravity: [x, y]</c> / <c>group</c> 等），取值规则同求解器定义
         /// </summary>
         public Solver2DDef BodyParams { get; set; }
         /// <summary>
-        /// 受击反应层参数袋（JSON <c>"reactions": { ... }</c>，可空）：<see cref="Physics.Rig2DReactions"/> 绑定与热重载后读取，
-        /// 另有 <c>"bones": { 骨名: 增益 }</c> / <c>"solvers": { 求解器名: 增益 }</c>
+        /// 受击反应层配置参数（JSON <c>"reactions": { ... }</c>，可空）：<see cref="Physics.Rig2DReactions"/> 绑定与热重载后读取，
+        /// 另支持 <c>"bones": { 骨名: 增益 }</c> 与 <c>"solvers": { 求解器名: 增益 }</c>
         /// </summary>
         public Solver2DDef ReactionParams { get; set; }
 

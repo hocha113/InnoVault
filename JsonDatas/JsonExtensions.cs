@@ -5,8 +5,7 @@ namespace InnoVault.JsonDatas
 {
     ///<summary>
     ///针对 <see cref="JToken"/> 的安全取值与路径导航扩展<br/>
-    ///所有方法均为防御式实现：当目标不存在、类型不匹配或转换失败时返回给定的回退值，而不会抛出异常<br/>
-    ///这套接口是对 GltfDocument 内部 ReadInt/ReadBool/ReadString/ReadFloatArray 的通用化提炼，方便项目内统一读取 Json
+    ///所有方法均为防御式实现：当目标不存在、类型不匹配或转换失败时返回给定的回退值，而不会抛出异常
     ///</summary>
     public static class JsonExtensions
     {
@@ -18,7 +17,7 @@ namespace InnoVault.JsonDatas
             return null;
         }
 
-        //判断一个节点是否等价于"空"，包括引用为 null、Json 的 null 以及未定义三种情况
+        //判断节点是否为空（null 引用、Json null 或未定义）
         private static bool IsNullToken(JToken token)
             => token == null || token.Type == JTokenType.Null || token.Type == JTokenType.Undefined;
 

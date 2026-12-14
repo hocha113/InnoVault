@@ -1314,7 +1314,7 @@ namespace InnoVault.GameSystem
                 attempts++;
             }
 
-            //如果找不到，兜底位置
+            //如果找不到，使用回退位置
             int fallbackX = Math.Clamp(startX, 0, Main.maxTilesX - structureSize.X);
             int fallbackY = Math.Clamp(startY - 50, 0, Main.maxTilesY - structureSize.Y);
             return new Point16(fallbackX, fallbackY);

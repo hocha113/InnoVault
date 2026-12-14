@@ -9,9 +9,9 @@ namespace InnoVault.Scenarios
     /// </summary>
     public enum ScenarioCameraBounds
     {
-        /// <summary>原版：四边各留约 41 格；舞台比一屏还窄时镜头钉在左边</summary>
+        /// <summary>原版行为：四边各保留约 41 格边距；舞台窄于一屏时镜头固定在左侧</summary>
         Vanilla,
-        /// <summary>原版范围，但舞台比可视范围还小的那个方向上居中，而不是钉在一边</summary>
+        /// <summary>沿用原版边距，但在舞台尺寸小于视口尺寸的方向上自动居中</summary>
         CenterWhenSmaller,
         /// <summary>限制在 <see cref="ScenarioCamera.Area"/>（缺省取场景的 <see cref="ScenarioArea"/> 外接框）之内；区域比可视范围小时居中</summary>
         Area,
@@ -111,7 +111,7 @@ namespace InnoVault.Scenarios
         public override bool Active => node.EnabledInTree && (node.ScopeArea is not ScenarioArea area || (area.EnabledInTree && area.Engaged)) && inner.Active;
 
         public override void Update(in CameraState below) {
-            //镜头栈把混合权重记在登记进去的这一层上，抄给内层：持有内层来源的代码读它的 Weight 才有值
+            //将镜头栈写入包装层的混合权重同步到内层来源，使外部读取内层 Weight 时能拿到当前值
             inner.weight = weight;
             inner.lastBelow = lastBelow;
             inner.Update(below);

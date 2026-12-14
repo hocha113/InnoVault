@@ -65,7 +65,7 @@ namespace InnoVault.Cinematics
             bool fits = size.X <= visible.X + 0.5f && size.Y <= visible.Y + 0.5f;
             Vector2 center = fits || weightSum <= 0f ? (min + max) * 0.5f : weighted / weightSum;
             if (!fits) {
-                //装不下：逐轴把中心钳在"全部主体外接框"里能覆盖的范围内，免得画面偏向空处
+                //装不下时逐轴把中心限制在全部主体外接框可覆盖的范围内，避免画面偏向空白区域
                 center = ClampAxis(center, min, max, visible);
             }
             center += bias * visible;
@@ -85,7 +85,7 @@ namespace InnoVault.Cinematics
         }
 
         /// <summary>
-        /// 把画面中心钳到"外接框 [<paramref name="min"/>, <paramref name="max"/>] 完整留在可见范围里"的区间；框比画面还大时对准框中心
+        /// 将画面中心限制在能使外接框 [<paramref name="min"/>, <paramref name="max"/>] 完整留在可见范围内的区间；外接框大于可见范围时对准框中心
         /// </summary>
         public static Vector2 KeepInside(Vector2 center, Vector2 min, Vector2 max, Vector2 visible) {
             Vector2 half = visible * 0.5f;

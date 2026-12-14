@@ -6,8 +6,8 @@ using Terraria;
 
 namespace InnoVault.Scenarios
 {
-    //海洋判定的直接调用方：背景、音乐、刷怪、火把运气不读 ZoneBeach，而是自己调用 WorldGen.oceanDepths。
-    //oceanDepths 本身很小，可能已被内联进调用方，绕行它不可靠，所以改写这几个大方法里的调用点（2026-10-10 实机：180 格宽世界里 ZoneBeach 已取消，背景仍是海洋）
+    //海洋判定的直接调用点：背景、音乐、刷怪与火把运气直接调用 WorldGen.oceanDepths 而不读 ZoneBeach。
+    //由于 oceanDepths 方法体极短容易被 JIT 内联，直接绕行不可靠，因此逐个替换这 6 处调用点；否则窄世界中即便关闭了 ZoneBeach，背景与音乐仍会判定为海洋
     internal sealed class OceanQueryTakeover : ScenarioTakeover
     {
         private static readonly MethodInfo _oceanDepths = typeof(WorldGen).GetMethod(nameof(WorldGen.oceanDepths), BindingFlags.Public | BindingFlags.Static, [typeof(int), typeof(int)]);

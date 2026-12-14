@@ -5,8 +5,8 @@ using Terraria;
 
 namespace InnoVault.Scenarios
 {
-    //地狱背景黑底：DrawBackground 开头的 maxTilesY - 330 决定地狱背景从哪一行开始，屏幕底边越过它就在物块后铺一整屏黑底。
-    //矮世界里这一行紧贴地表，天空整片变黑（2026-10-10 实机：600 行世界、worldSurface 260 时这一行算出来是 261）
+    //地狱背景黑底：DrawBackground 开头的 maxTilesY - 330 决定地狱背景起始行，屏幕底边越过它时会在物块后铺满整屏黑底。
+    //矮舞台中该行可能紧贴地表（例如 600 行高、worldSurface 为 260 时该行在 261），导致地面天空变黑
     internal sealed class UnderworldBackdropTakeover : ScenarioTakeover
     {
         private static readonly FieldInfo _maxTilesY = typeof(Main).GetField(nameof(Main.maxTilesY), BindingFlags.Public | BindingFlags.Static);

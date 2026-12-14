@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 namespace InnoVault.Scenarios
 {
-    //执行换舞台的平台后端。核心只经这个接缝驱动换舞台，游戏里由 Scenarios/Tml 实现
+    //换舞台的平台后端接口，核心层仅通过此接口驱动世界切换，游戏侧实现位于 Scenarios/Tml
     internal interface IScenarioStageBackend
     {
-        //此刻能否开始（或继续准备）换舞台；返回空表示可以，否则返回给日志看的原因。幕布合上期间每帧都会再问一次。
-        //只在裁决端（单人与服务器）调用。transition 可以为空：ScenarioDirector.TravelAvailability 只问此刻能不能开始，不针对哪一次转场
+        //检查当前是否允许开始或继续换舞台；返回 null 表示可以，否则返回日志原因。合幕期间每帧复查，仅在权威端调用。
+        //transition 允许为空（ScenarioDirector.TravelAvailability 仅查询当前是否可发起切换）
         string CheckReady(ScenarioTransition transition);
 
         //主线程调用，旧舞台场景的子树已经停用、数据包已经写好。
@@ -19,8 +19,7 @@ namespace InnoVault.Scenarios
         //（单人）换舞台途中玩家出生进入新舞台后在主线程调用，用于放置玩家（倒下期间被带过来的按舞台的声明先复活）
         void OnPlayerEntered(ScenarioTransition transition);
 
-        //一个舞台场景开始激活时在每一端调用，早于所有激活钩子：补上只有宿主知道的事实（实际种子），
-        //并按舞台的声明摆正世界边界（没有地狱层的舞台把世界底边留在声明的高度上）
+        //舞台场景开始激活时在每端调用，早于所有激活钩子：补全实际种子，并按舞台配置修正世界边界（如 NoUnderworld 截断底边）
         void OnStageActivated(ScenarioStage stage);
 
         //会话开始时调用（单人与客户端：从菜单进入世界；服务器：开服读完世界），用于记下根世界的身份

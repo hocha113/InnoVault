@@ -27,7 +27,6 @@ namespace InnoVault.Models3D.Animation
         public int Stride { get; }
         /// <summary>
         /// 插值方式
-        /// <br/>当前实现把 <see cref="Model3DInterpolation.CubicSpline"/> 降级为线性
         /// </summary>
         public Model3DInterpolation Interpolation { get; }
 
@@ -56,10 +55,10 @@ namespace InnoVault.Models3D.Animation
 
         /// <summary>
         /// 在 <paramref name="time"/> 处采样为 <see cref="Vector3"/>
-        /// <br/>边界处 / 单关键帧时返回最近邻；CubicSpline 当前等价 Linear
+        /// <br/>边界处 / 单关键帧时返回最近邻
         /// </summary>
         public Vector3 SampleVec3(float time) {
-            if (Input.Length == 0 || Output.Length < Stride) {
+            if (!HasData(3)) {
                 return Vector3.Zero;
             }
             ResolveSegment(time, out int i0, out int i1, out float t);
@@ -69,6 +68,10 @@ namespace InnoVault.Models3D.Animation
             if (t >= 1f) {
                 return ReadVec3(i1);
             }
+            if (Interpolation == Model3DInterpolation.CubicSpline) {
+                Vector4 result = SampleCubic(i0, i1, t, 3);
+                return new Vector3(result.X, result.Y, result.Z);
+            }
             Vector3 a = ReadVec3(i0);
             Vector3 b = ReadVec3(i1);
             return Vector3.Lerp(a, b, t);
@@ -76,10 +79,10 @@ namespace InnoVault.Models3D.Animation
 
         /// <summary>
         /// 在 <paramref name="time"/> 处采样为 <see cref="Quaternion"/>
-        /// <br/>线性插值使用 <see cref="Quaternion"/>.Slerp；CubicSpline 当前等价 Linear
+        /// <br/>线性插值使用 <see cref="Quaternion"/>.Slerp；三次样条按分量插值后归一化
         /// </summary>
         public Quaternion SampleQuat(float time) {
-            if (Input.Length == 0 || Output.Length < Stride) {
+            if (!HasData(4)) {
                 return Quaternion.Identity;
             }
             ResolveSegment(time, out int i0, out int i1, out float t);
@@ -90,31 +93,47 @@ namespace InnoVault.Models3D.Animation
             if (t >= 1f) {
                 return ReadQuat(i1);
             }
+            if (Interpolation == Model3DInterpolation.CubicSpline) {
+                Vector4 result = SampleCubic(i0, i1, t, 4);
+                Quaternion q = new Quaternion(result.X, result.Y, result.Z, result.W);
+                return q.LengthSquared() > 1e-8f ? Quaternion.Normalize(q) : Quaternion.Identity;
+            }
             Quaternion a = ReadQuat(i0);
             Quaternion b = ReadQuat(i1);
             return Quaternion.Slerp(a, b, t);
         }
 
+        internal bool HasData(int components) => Stride >= components && Input.Length > 0
+            && Input.Length <= Output.Length / Stride / (Interpolation == Model3DInterpolation.CubicSpline ? 3 : 1);
+
+        private int ValueOffset(int keyframe) =>
+            (Interpolation == Model3DInterpolation.CubicSpline ? keyframe * 3 + 1 : keyframe) * Stride;
+
+        private Vector4 SampleCubic(int i0, int i1, float t, int components) {
+            int a = ValueOffset(i0);
+            int b = ValueOffset(i1);
+            float dt = Input[i1] - Input[i0];
+            float t2 = t * t;
+            float t3 = t2 * t;
+            float h1 = 3f * t2 - 2f * t3;
+            float outgoing = (t3 - 2f * t2 + t) * dt;
+            float incoming = (t3 - t2) * dt;
+            Span<float> value = stackalloc float[4];
+            value[3] = 0f;
+            for (int c = 0; c < components; c++) {
+                value[c] = (1f - h1) * Output[a + c] + h1 * Output[b + c]
+                    + outgoing * Output[a + Stride + c] + incoming * Output[b - Stride + c];
+            }
+            return new Vector4(value[0], value[1], value[2], value[3]);
+        }
+
         private Vector3 ReadVec3(int keyframe) {
-            int baseIdx = keyframe * Stride;
-            //CubicSpline 数据布局为 [inTangent, value, outTangent]，取 value 段（偏移 Stride）
-            if (Interpolation == Model3DInterpolation.CubicSpline) {
-                baseIdx += Stride;
-            }
-            if (baseIdx + 2 >= Output.Length) {
-                return Vector3.Zero;
-            }
+            int baseIdx = ValueOffset(keyframe);
             return new Vector3(Output[baseIdx], Output[baseIdx + 1], Output[baseIdx + 2]);
         }
 
         private Quaternion ReadQuat(int keyframe) {
-            int baseIdx = keyframe * Stride;
-            if (Interpolation == Model3DInterpolation.CubicSpline) {
-                baseIdx += Stride;
-            }
-            if (baseIdx + 3 >= Output.Length) {
-                return Quaternion.Identity;
-            }
+            int baseIdx = ValueOffset(keyframe);
             return new Quaternion(Output[baseIdx], Output[baseIdx + 1], Output[baseIdx + 2], Output[baseIdx + 3]);
         }
 

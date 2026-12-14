@@ -3,7 +3,7 @@ using System;
 namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
-    /// 骨架位姿快照环：爆发段隔帧记录整副骨骼位姿，渲染层以低透明重绘成"同素材残影"
+    /// 骨架位姿快照环：爆发段隔帧记录整副骨骼位姿，渲染层以低透明重绘形成同素材残影
     /// <br/>纯本地表现量；断档超过阈值自动清环，防上一次爆发的陈旧位姿闪现
     /// </summary>
     public sealed class Rig2DPoseTrail
@@ -18,7 +18,7 @@ namespace InnoVault.Rigs2D.Runtime
             /// </summary>
             public Bone2D[] Bones = [];
             /// <summary>
-            /// 消费方自定义附加量（尾扇张合等随位姿一起冻结的标量）
+            /// 调用方自定义附加标量（随位姿一并快照保存）
             /// </summary>
             public float[] Extra = [];
             /// <summary>

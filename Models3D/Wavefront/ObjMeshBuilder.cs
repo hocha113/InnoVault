@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using System;
 using System.Collections.Generic;
 
 namespace InnoVault.Models3D.Wavefront
@@ -76,17 +77,19 @@ namespace InnoVault.Models3D.Wavefront
                 }
             }
 
-            //顶点去重：(positionIndex, texCoordIndex, normalIndex) -> 已分配 zero-based 输出索引
-            //由于面数据可能较大，先估算容量
-            Dictionary<long, int> dedup = new(faces.Count * 3);
-            List<VertexPositionNormalTexture> verts = new(faces.Count * 3);
-            List<short> indices = new(faces.Count * 3);
+            int capacity = Math.Min(faces.Count, MaxVerticesPerGroup / 3) * 3;
+            Dictionary<ObjFaceVertex, int> dedup = new(capacity);
+            List<VertexPositionNormalTexture> verts = new(capacity);
+            List<short> indices = new(capacity);
 
             int positionCount = raw.Positions.Count;
             int texCoordCount = raw.TexCoords.Count;
             int normalCount = raw.Normals.Count;
 
-            int splitGroupIndex = 0;
+            Span<int> triIndices = stackalloc int[3];
+            Span<Vector3> triPositions = stackalloc Vector3[3];
+            Vector3 scale = options.ApplyAxis(Vector3.One);
+            bool mirrored = scale.X * scale.Y * scale.Z < 0f;
 
             for (int f = 0; f < faces.Count; f++) {
                 ObjFace face = faces[f];
@@ -95,18 +98,28 @@ namespace InnoVault.Models3D.Wavefront
                     continue;
                 }
 
-                short[] triIndices = new short[3];
-                Vector3[] triPositions = new Vector3[3];
-                bool faceValid = true;
+                if ((uint)face.Vertices[0].Position >= positionCount
+                    || (uint)face.Vertices[1].Position >= positionCount
+                    || (uint)face.Vertices[2].Position >= positionCount) {
+                    diagnostic.Warn(source, 0, "Face references invalid position index, face skipped");
+                    continue;
+                }
+
+                //ObjMeshGroup 公开 16 位索引；只在完整三角形之间切分，构建期间一律用 int 寻址。
+                if (verts.Count > MaxVerticesPerGroup - 3) {
+                    int needed = 0;
+                    foreach (ObjFaceVertex vertex in face.Vertices) {
+                        if (!dedup.ContainsKey(vertex)) {
+                            needed++;
+                        }
+                    }
+                    if (verts.Count + needed > MaxVerticesPerGroup) {
+                        FlushGroup();
+                    }
+                }
 
                 for (int i = 0; i < 3; i++) {
                     ObjFaceVertex fv = face.Vertices[i];
-                    if (fv.Position < 0 || fv.Position >= positionCount) {
-                        diagnostic.Warn(source, 0, $"Face references invalid position index {fv.Position}, face skipped");
-                        faceValid = false;
-                        break;
-                    }
-
                     Vector3 rawPos = raw.Positions[fv.Position];
                     Vector3 pos = options.ApplyAxis(rawPos);
                     triPositions[i] = pos;
@@ -120,26 +133,18 @@ namespace InnoVault.Models3D.Wavefront
                     }
 
                     Vector3 normal = Vector3.Zero;
-                    bool hasExplicitNormal = false;
                     if (fv.Normal >= 0 && fv.Normal < normalCount) {
-                        normal = options.ApplyAxisNormal(raw.Normals[fv.Normal]);
-                        hasExplicitNormal = true;
+                        Vector3 rawNormal = raw.Normals[fv.Normal];
+                        normal = scale.X != 0f && scale.Y != 0f && scale.Z != 0f
+                            ? rawNormal / scale : options.ApplyAxisNormal(rawNormal);
                     }
 
-                    long key = BuildKey(fv.Position, fv.TexCoord, fv.Normal);
-                    if (!dedup.TryGetValue(key, out int newIndex)) {
-                        if (verts.Count >= MaxVerticesPerGroup) {
-                            diagnostic.Error(source, 0
-                                , $"Material '{materialName}' exceeds 65535 unique vertices, mesh splitting; remaining faces dropped");
-                            //简化处理：超出 16-bit 索引上限时直接结束当前面循环
-                            faceValid = false;
-                            break;
-                        }
-                        verts.Add(new VertexPositionNormalTexture(pos, hasExplicitNormal ? normal : Vector3.Zero, uv));
+                    if (!dedup.TryGetValue(fv, out int newIndex)) {
+                        verts.Add(new VertexPositionNormalTexture(pos, normal, uv));
                         newIndex = verts.Count - 1;
-                        dedup[key] = newIndex;
+                        dedup[fv] = newIndex;
                     }
-                    triIndices[i] = (short)newIndex;
+                    triIndices[i] = newIndex;
 
                     //累计包围盒
                     if (!boundsTouched) {
@@ -153,19 +158,11 @@ namespace InnoVault.Models3D.Wavefront
                     }
                 }
 
-                if (!faceValid) {
-                    if (verts.Count >= MaxVerticesPerGroup) {
-                        //立即结束此分组的累积，剩下的面不再处理
-                        break;
-                    }
-                    continue;
+                for (int i = 0; i < 3; i++) {
+                    indices.Add(unchecked((short)triIndices[i]));
                 }
 
-                indices.Add(triIndices[0]);
-                indices.Add(triIndices[1]);
-                indices.Add(triIndices[2]);
-
-                //如果该面没有任何显式法线，根据顶点位置计算面法线，并补到对应顶点
+                //仅为缺失法线的顶点补上面法线
                 if (options.GenerateMissingNormals) {
                     bool needGenerate = false;
                     for (int i = 0; i < 3; i++) {
@@ -176,6 +173,9 @@ namespace InnoVault.Models3D.Wavefront
                     }
                     if (needGenerate) {
                         Vector3 faceNormal = ComputeFaceNormal(triPositions[0], triPositions[1], triPositions[2]);
+                        if (mirrored) {
+                            faceNormal = -faceNormal;
+                        }
                         for (int i = 0; i < 3; i++) {
                             int vIdx = triIndices[i];
                             VertexPositionNormalTexture v = verts[vIdx];
@@ -187,42 +187,22 @@ namespace InnoVault.Models3D.Wavefront
                         }
                     }
                 }
-
-                splitGroupIndex++;
             }
+            FlushGroup();
 
-            //收尾：把任何仍然为零向量的法线置为 +Z，避免 BasicEffect 启用光照时全黑
-            for (int i = 0; i < verts.Count; i++) {
-                VertexPositionNormalTexture v = verts[i];
-                if (v.Normal.LengthSquared() <= 1e-6f) {
-                    v.Normal = Vector3.UnitZ;
+            void FlushGroup() {
+                if (indices.Count == 0) {
+                    return;
+                }
+                for (int i = 0; i < verts.Count; i++) {
+                    VertexPositionNormalTexture v = verts[i];
+                    v.Normal = v.Normal.LengthSquared() <= 1e-6f ? Vector3.UnitZ : Vector3.Normalize(v.Normal);
                     verts[i] = v;
                 }
-                else {
-                    Vector3 nn = v.Normal;
-                    nn.Normalize();
-                    v.Normal = nn;
-                    verts[i] = v;
-                }
-            }
-
-            if (verts.Count == 0 || indices.Count == 0) {
-                return;
-            }
-
-            ObjMeshGroup group = new ObjMeshGroup(materialName, verts.ToArray(), indices.ToArray()) {
-                Material = material,
-            };
-            groups.Add(group);
-        }
-
-        private static long BuildKey(int positionIndex, int texCoordIndex, int normalIndex) {
-            //三个 21 bit 索引塞进一个 long，足够覆盖 OBJ 常见规模（最大约 200 万）
-            unchecked {
-                long p = (long)(positionIndex & 0x1FFFFF);
-                long t = (long)(texCoordIndex & 0x1FFFFF) << 21;
-                long n = (long)(normalIndex & 0x1FFFFF) << 42;
-                return p | t | n;
+                groups.Add(new ObjMeshGroup(materialName, verts.ToArray(), indices.ToArray()) { Material = material });
+                dedup.Clear();
+                verts.Clear();
+                indices.Clear();
             }
         }
 

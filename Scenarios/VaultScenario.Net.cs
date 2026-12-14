@@ -12,8 +12,8 @@ namespace InnoVault.Scenarios
         public int NetId { get; internal set; }
 
         /// <summary>
-        /// 当前端是否对场景树有裁决权：单人与服务器为真，多人客户端为假。场景的钩子在每一端都会执行，
-        /// 生成 NPC、改写物块、推进玩法状态这类只该发生一次的事放在它为真的一端，演出与界面放在客户端
+        /// 当前端是否具备场景树权威：单人与服务器为真，多人客户端为假。场景钩子在每端均会执行，
+        /// 生成 NPC、改写物块与推进玩法状态等操作应仅在权威端执行，视觉演出与界面放在客户端
         /// </summary>
         public bool IsAuthority => ScenarioPlatform.IsAuthority;
 
@@ -38,11 +38,11 @@ namespace InnoVault.Scenarios
         protected virtual void ReceiveExtraData(BinaryReader reader) { }
 
         /// <summary>
-        /// 多人模式下服务器收到客户端发来的请求时调用，返回 <see langword="false"/> 时请求以 <see cref="ScenarioRejectReason.Unauthorized"/> 被拒绝。
-        /// 缺省放行。激活与换舞台请求里它在按请求参数组合好的新实例上调用，停用请求里在要停用的实例上调用<br/>
-        /// 换舞台请求还会在当前的舞台场景（将被离开的那个，<see cref="ScenarioRequest.From"/>）上再调用一次：回主世界的目标是框架自带的
-        /// <see cref="RootScenario"/>，要不要放人走只能由被离开的舞台来定。用 <c>ReferenceEquals(request.From, this)</c> 区分“有人想离开我”与“有人想进入我”<br/>
-        /// 服务器自己的代码与单人模式发起的请求不经过这里，那些入口由调用方自己把关
+        /// 多人模式下服务器收到客户端请求时调用，返回 <see langword="false"/> 将以 <see cref="ScenarioRejectReason.Unauthorized"/> 拒绝请求（默认放行）。
+        /// 激活与换舞台请求在按参数组合好的新实例上调用，停用请求在待停用的实例上调用<br/>
+        /// 换舞台请求还会额外在当前即将离开的舞台场景（<see cref="ScenarioRequest.From"/>）上调用一次：回主世界的目标是框架内置的
+        /// <see cref="RootScenario"/>，是否允许离开由当前舞台自身决定。可通过 <c>ReferenceEquals(request.From, this)</c> 区分离开与进入请求<br/>
+        /// 服务器本地代码与单人模式发起的请求不经过此钩子
         /// </summary>
         /// <param name="request">客户端的请求</param>
         protected virtual bool AuthorizeRequest(ScenarioRequest request) => true;

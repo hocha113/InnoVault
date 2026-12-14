@@ -7,7 +7,7 @@ namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
     /// 一张网格件的运行时可变状态，覆盖在 <see cref="Mesh2DDef"/> 的设计值之上
-    /// <br/>消费方每帧按需改写（雷闪提亮、整层淡出、换稿），渲染器只读
+    /// <br/>调用方每帧按需修改（如受击高亮、整层淡出或替换贴图），渲染器只读
     /// </summary>
     public struct Mesh2DState
     {

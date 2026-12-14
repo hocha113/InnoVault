@@ -3,15 +3,14 @@ using System;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// <see cref="Blackboard"/>的强类型键<br/>
-    /// 键由<see cref="Name"/>与<typeparamref name="T"/>类型签名共同决定：<br/>
-    /// 不同泛型参数下即使名称相同也算<b>不同</b>的键，避免类型混淆
+    /// <see cref="Blackboard"/> 的强类型键<br/>
+    /// 键由 <see cref="Name"/> 与泛型参数 <typeparamref name="T"/> 共同决定，名称相同但类型不同视为不同的键
     /// </summary>
-    /// <typeparam name="T">该键对应值的强类型</typeparam>
+    /// <typeparam name="T">该键对应的值类型</typeparam>
     public readonly struct BlackboardKey<T> : IEquatable<BlackboardKey<T>>
     {
         /// <summary>
-        /// 该键的字符串名，<see cref="Blackboard"/>内部以"<see cref="Name"/> + 类型签名"作为字典 key
+        /// 键名，<see cref="Blackboard"/> 内部以 (<typeparamref name="T"/>, <see cref="Name"/>) 作为复合键
         /// </summary>
         public string Name { get; }
 

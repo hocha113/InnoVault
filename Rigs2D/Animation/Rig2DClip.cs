@@ -78,7 +78,7 @@ namespace InnoVault.Rigs2D.Animation
 
     /// <summary>
     /// 一根骨骼的关键帧轨道：局部旋转 / 局部偏移 / 骨长三条可选通道
-    /// <br/>通道值都是"替换静息值"的绝对局部量；空通道表示不驱动该属性
+    /// <br/>通道值均为替换静息值的绝对局部量；空通道表示不驱动该属性
     /// </summary>
     public sealed class Rig2DTrack
     {
@@ -172,7 +172,7 @@ namespace InnoVault.Rigs2D.Animation
             return true;
         }
 
-        //到达 b 键那一段的缓动；线性不动 t（旧片段逐位不变）
+        //到达 b 键这一段的缓动；线性缓动直接返回原值
         internal static float EaseSegment(Rig2DEase ease, float t, int a, int b)
             => a == b || ease.Kind == Rig2DEaseKind.Linear ? t : ease.Evaluate(t);
 

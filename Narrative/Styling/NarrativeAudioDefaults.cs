@@ -4,8 +4,8 @@ using Terraria.ID;
 namespace InnoVault.Narrative.Styling
 {
     /// <summary>
-    /// Narrative 默认音效参数，（<c>DialogueBoxBase</c> / <c>ADVRewardPopup</c> / <c>ADVChoiceBox</c>）<br/>
-    /// Consumer 可在 <see cref="DialogueSkin"/> / <see cref="PopupSkin"/> / <see cref="ChoiceSkin"/> 中重载播放方法以替换音色
+    /// Narrative 默认音效参数<br/>
+    /// 模组可在 <see cref="DialogueSkin"/> / <see cref="PopupSkin"/> / <see cref="ChoiceSkin"/> 中重写播放方法以替换音色
     /// </summary>
     public static class NarrativeAudioDefaults
     {

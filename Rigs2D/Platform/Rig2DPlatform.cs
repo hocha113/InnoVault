@@ -7,9 +7,8 @@ using System;
 namespace InnoVault.Rigs2D
 {
     /// <summary>
-    /// Rigs2D 核心与宿主之间的全部接缝：日志、时钟、服务端判定、主线程投递、物块光照、物块碰撞、默认地面探测、调试像素与文字、步进名册
-    /// <br/>核心（Data / Runtime / Solvers / Animation / Platform）只经这里碰宿主。游戏里由 <c>Rigs2D/Tml</c> 的分部实现
-    /// 在静态构造时装好；离线宿主（VisualSandbox 一类不带 tModLoader 的程序）在启动时自行赋值，未赋值的项都有无害的缺省行为
+    /// Rigs2D 核心与宿主平台之间的桥接层：日志、时钟、服务端判定、主线程投递、物块光照、物块碰撞、默认地面探测、调试绘制与步进名册
+    /// <br/>核心层仅通过此处访问宿主。游戏运行时由 <c>Rigs2D/Tml</c> 的分部实现在静态构造中装配；无 tModLoader 宿主环境可在启动时自行赋值，未赋值项均有无害默认行为
     /// </summary>
     public static partial class Rig2DPlatform
     {
@@ -18,7 +17,7 @@ namespace InnoVault.Rigs2D
         }
 
         /// <summary>
-        /// 宿主装配点：游戏构建里由 <c>Rigs2D/Tml/Rig2DPlatform.Tml.cs</c> 实现；离线构建没有实现，调用在编译期消失
+        /// 宿主装配点：游戏构建由 <c>Rigs2D/Tml/Rig2DPlatform.Tml.cs</c> 实现；独立构建不实现此分部方法
         /// </summary>
         static partial void InstallHost();
 

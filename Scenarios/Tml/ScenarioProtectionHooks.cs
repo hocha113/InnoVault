@@ -80,8 +80,8 @@ namespace InnoVault.Scenarios
         }
     }
 
-    //服务器拦下了客户端发来的改动：那个客户端本地已经改了（它的场景树镜像没拦住，或者它根本没按规矩来），把这一格的真实状态发回去。
-    //物块钩子里不直接发包，攒到这一帧的网络包处理完之后一起发
+    //服务器拦截客户端发来的非法改动后，将对应格子的权威状态回发给该客户端。
+    //物块钩子中不直接发包，累积到当前帧网络包处理完成后统一发送
     internal static class ScenarioProtectionSync
     {
         private const int MaxPending = 512;
@@ -116,7 +116,7 @@ namespace InnoVault.Scenarios
             return !ScenarioProtectionRules.Blocks(ProtectionKind.Mining, ScenarioProtectionRules.ActingPlayer(), i, j);
         }
 
-        //所有经 WorldGen.KillTile 的破坏（弹幕、NPC、连带掉落）在这里兜住
+        //拦截所有经 WorldGen.KillTile 触发的破坏（弹幕、NPC、连锁掉落等）
         public override void KillTile(int i, int j, int type, ref bool fail, ref bool effectOnly, ref bool noItem) {
             if (!fail && ScenarioProtectionRules.Blocks(ProtectionKind.Mining, ScenarioProtectionRules.ActingPlayer(), i, j)) {
                 fail = true;

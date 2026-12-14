@@ -46,7 +46,7 @@ namespace InnoVault.Debugs
             Checkboxes.Add(new DebugCheckbox(DeveloperPanelUI.TPShowIDText?.Value ?? "ID Display",
                 () => DebugSettings.TileProcessorShowID,
                 v => DebugSettings.TileProcessorShowID = v));
-            //并行更新的排障开关：勾选即强制走历史的单线程路径
+            //并行更新的排障开关：勾选即强制走单线程路径
             Checkboxes.Add(new DebugCheckbox(DeveloperPanelUI.TPForceSerialText?.Value ?? "Force Serial Update",
                 () => !TileProcessors.TileProcessorParallel.EnableParallel,
                 v => TileProcessors.TileProcessorParallel.EnableParallel = !v));

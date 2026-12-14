@@ -6,7 +6,7 @@ namespace InnoVault.Cinematics
 {
     /// <summary>
     /// 全局演出导演器，负责播放、停止和推进当前时间轴
-    /// <br/>镜头：演出是镜头栈（<see cref="VaultCamera"/>）里优先级 1000 的一层——从上一帧玩家实际看到的画面起步，
+    /// <br/>镜头：演出是镜头栈（<see cref="VaultCamera"/>）里优先级 1000 的一层，从上一帧玩家实际看到的画面起步，
     /// 结束后按 <see cref="CutsceneClip.BlendOutFrames"/> 混回下层实时镜头；一段演出被另一段接上时镜头连续不跳
     /// <br/>时钟：缺省内部逐帧；时间轴 <see cref="CutsceneTimeline.UseClock"/> 后跟外部时钟（同步的 Boss 计时），
     /// <see cref="CutsceneTimeline.HoldWhile"/> / <see cref="CutsceneTimeline.AddWait"/> 让内部时钟停
@@ -38,7 +38,7 @@ namespace InnoVault.Cinematics
 
         /// <summary>
         /// 某类输入此刻是否被演出锁住（任一位命中即真）。模组自己的键位在 <c>ProcessTriggers</c> 里查
-        /// <see cref="CutsceneInputLockFlags.Abilities"/>；收回、变身这类会打断演出前置条件的操作更应该在演出期间整个拒绝（查 <see cref="IsPlaying"/>）
+        /// <see cref="CutsceneInputLockFlags.Abilities"/>；变身、形态切换这类会打断演出前置条件的操作应当在演出期间直接拒绝（查 <see cref="IsPlaying"/>）
         /// </summary>
         public static bool IsInputLocked(CutsceneInputLockFlags flags = CutsceneInputLockFlags.Abilities) => (InputLock & flags) != 0;
 

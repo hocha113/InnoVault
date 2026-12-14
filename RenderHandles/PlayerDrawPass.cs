@@ -23,7 +23,7 @@ namespace InnoVault.RenderHandles
         /// </summary>
         AfterProjectiles = 2,
         /// <summary>
-        /// 两轮都响应，与旧行为一致
+        /// 两轮玩家绘制均响应
         /// </summary>
         Both = BehindNPCs | AfterProjectiles,
     }

@@ -6,7 +6,7 @@ using System.Collections.Generic;
 namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
-    /// 画布合成落位：锚点落在哪（屏幕或世界，由消费方定）、每个骨架像素对应多少目标像素、是否水平翻转、绕锚点转多少
+    /// 画布合成落位：指定锚点位置（屏幕或世界坐标，由调用方决定）、缩放倍率、是否水平翻转以及绕锚点旋转角
     /// </summary>
     public readonly struct Rig2DPlacement
     {
@@ -49,8 +49,8 @@ namespace InnoVault.Rigs2D.Runtime
     }
 
     /// <summary>
-    /// 画布的一个拍摄层带：只画层序落在 [<see cref="Min"/>, <see cref="Max"/>] 的件与带；
-    /// <see cref="Before"/> 在这一带开画之前调用（批次未开），分隔线、墨底这类要换着色器的底层由消费方在这里画
+    /// 画布的一个拍摄层带：只绘制层序落在 [<see cref="Min"/>, <see cref="Max"/>] 内的件与带；
+    /// <see cref="Before"/> 在本带开始绘制前调用（批次未开），调用方可在此切换着色器并绘制自定义底层
     /// </summary>
     public sealed class Rig2DCanvasBand
     {
@@ -77,12 +77,12 @@ namespace InnoVault.Rigs2D.Runtime
     }
 
     /// <summary>
-    /// 骨架画布：把一副骨架按"锚点钉位"拍进一张固定尺寸的 RT（锚点落在 <see cref="RootPixel"/>），再由消费方按 <see cref="Rig2DPlacement"/> 合成。
-    /// 骨架在自己的空间里求解（锚点即脚下地面点），巨人再大、翻转与否，拍出来的都是同一张图；合成着色器（描边、血光、剪影）留在消费方。
-    /// <br/>用法：姿态推进后 <see cref="Submit"/>，宿主在当帧任何绘制之前统一 <see cref="CaptureAll"/>（游戏里挂 <c>Main.OnPreDraw</c>，InnoVault 已挂好）；
-    /// 世界侧用 <see cref="Draw"/> 或自己按 <see cref="SourceRect"/> / <see cref="Origin"/> 画。<see cref="SourceRect"/> 按件的实际外接框算（含 <see cref="Margin"/>），
-    /// 只合成有内容的那一块。卸世界时宿主调 <see cref="ReleaseAll"/> 释放全部 RT
-    /// <br/>调试叠层：<c>rig.DebugTransform = p =&gt; canvas.Map(p, 世界落位)</c>，<c>/vaultdebug</c> 就能把骨线画在合成后的位置
+    /// 骨架画布：将骨架按锚点定位渲染到固定尺寸的 RT（锚点落在 <see cref="RootPixel"/>），再由调用方按 <see cref="Rig2DPlacement"/> 合成。
+    /// 骨架在自身空间内求解（锚点通常为脚下地面点），无论缩放或水平翻转均可复用同一套画布绘制，后处理着色器（如描边、剪影）由调用方在合成阶段控制。
+    /// <br/>用法：姿态推进后调用 <see cref="Submit"/>，宿主在当帧绘制前统一调用 <see cref="CaptureAll"/>（游戏中已挂接 <c>Main.OnPreDraw</c>）；
+    /// 世界侧使用 <see cref="Draw"/> 或按 <see cref="SourceRect"/> / <see cref="Origin"/> 自定义绘制。<see cref="SourceRect"/> 按实际外接框（含 <see cref="Margin"/>）裁剪，
+    /// 仅合成有效内容区域。卸载世界时由宿主调用 <see cref="ReleaseAll"/> 释放全部 RT
+    /// <br/>调试叠层：设置 <c>rig.DebugTransform = p =&gt; canvas.Map(p, 世界落位)</c> 后，<c>/vaultdebug</c> 可将骨线绘制在合成后的位置
     /// </summary>
     public sealed class Rig2DCanvas : IDisposable
     {
@@ -117,21 +117,21 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public Vector2 RootPixel { get; }
         /// <summary>
-        /// 内容框外扩（骨架单位，乘 Scale）：给描边、血光这类向外长的合成留地方
+        /// 内容框外扩（骨架单位，乘 Scale），为描边等外扩合成效果预留边距
         /// </summary>
         public float Margin { get; set; } = 4f;
         /// <summary>
-        /// 跟随外接框拍摄：不再把锚点钉在 <see cref="RootPixel"/>，而是每次按件的实际外接框把内容居中放进画布
-        /// （整身翻滚、躺地时头会落到锚点以下，钉位画布装不下）。合成映射（<see cref="Map"/> / <see cref="Origin"/>）自动按本次的实际偏移算，
-        /// 消费方的落位写法不变
+        /// 跟随外接框拍摄：不再将锚点固定在 <see cref="RootPixel"/>，而是每次按件的实际外接框将内容居中放进画布
+        /// （适用于整身翻滚或平躺等头部超出锚点下方边界的情况）。合成映射（<see cref="Map"/> / <see cref="Origin"/>）会自动按本次实际偏移计算，
+        /// 调用方的落位方式不变
         /// </summary>
         public bool FollowBounds { get; set; }
         /// <summary>
-        /// 本次拍摄的平移（骨架空间 → 画布像素）：钉位时 = <see cref="RootPixel"/> − 锚点；跟随外接框时让内容居中
+        /// 本次拍摄的平移（骨架空间到画布像素）：固定锚点时为 <see cref="RootPixel"/> − 锚点；跟随外接框时使内容居中
         /// </summary>
         public Vector2 CaptureShift { get; private set; }
         /// <summary>
-        /// 本次拍摄里锚点落在画布的哪个像素（钉位时即 <see cref="RootPixel"/>）
+        /// 本次拍摄中锚点在画布内的像素坐标（固定锚点时即 <see cref="RootPixel"/>）
         /// </summary>
         public Vector2 AnchorPixel { get; private set; }
         /// <summary>
@@ -147,7 +147,7 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public List<Rig2DCanvasBand> Bands { get; } = [];
         /// <summary>
-        /// 拍摄前回调（RT 已清空、批次未开）：口腔暗底、全件墨底一类最底层
+        /// 拍摄前回调（RT 已清空、批次未开），可用于绘制最底层背景
         /// </summary>
         public Action<Rig2DCanvas, SpriteBatch, Matrix> BeforeCapture { get; set; }
         /// <summary>
@@ -267,7 +267,7 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 立刻拍进给定 RT（离线宿主每格一张图时用）；调用前后 SpriteBatch 都须未开批，渲染目标会还原
+        /// 立刻渲染到指定的 RT；调用前后 SpriteBatch 均须未开批，渲染目标会在结束后还原
         /// </summary>
         public bool Capture(GraphicsDevice gd, SpriteBatch sb, RenderTarget2D into) {
             Rig2DInstance r = Rig;
@@ -338,7 +338,7 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 内容是否被画布边缘裁掉（外接框越出画布）：画布开小了或锚点钉歪了
+        /// 内容是否被画布边缘裁切（外接框越出画布边界，通常说明画布尺寸偏小或锚点偏移超出范围）
         /// </summary>
         public bool Clipped {
             get {
@@ -365,7 +365,7 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 目标空间点 → 骨架空间（<see cref="Map"/> 的逆）：世界里的打击点换进画布空间骨架，喂给 <see cref="Rig2DInstance.Reactions"/>
+        /// 目标空间点到骨架空间的逆变换（<see cref="Map"/> 的逆），可用于将世界受击点换算到画布骨架空间后传入 <see cref="Rig2DInstance.Reactions"/>
         /// </summary>
         public Vector2 Unmap(Vector2 point, in Rig2DPlacement place) => AnchorAtCapture + UnmapVector(point - place.Anchor, place);
 

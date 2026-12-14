@@ -405,7 +405,7 @@ namespace InnoVault
 
             //尝试自动探测资源数量
             if (count == 0 && attribute.Mod != null) {
-                count = ProbeAssetCount(attribute.Mod, origPath, attribute.StartIndex);
+                count = ProbeAssetCount(attribute.Mod, origPath, attribute.StartIndex, loader: loader);
             }
 
             if (count == 0) {
@@ -642,8 +642,9 @@ namespace InnoVault
         /// <param name="basePath">资源基础路径(不含序号后缀)</param>
         /// <param name="startIndex">起始序号，默认为0</param>
         /// <param name="maxProbe">最大探测数量上限，防止无限循环，默认为1000</param>
+        /// <param name="loader">自定义资源的探测器，默认按 tML Asset 探测</param>
         /// <returns>探测到的资源文件数量</returns>
-        internal static int ProbeAssetCount(Mod mod, string basePath, int startIndex = 0, int maxProbe = 1000) {
+        internal static int ProbeAssetCount(Mod mod, string basePath, int startIndex = 0, int maxProbe = 1000, VaultLoadenHandle loader = null) {
             if (mod == null || string.IsNullOrEmpty(basePath)) {
                 return 0;
             }
@@ -651,7 +652,7 @@ namespace InnoVault
             int count = 0;
             for (int i = startIndex; i < startIndex + maxProbe; i++) {
                 string probePath = basePath + i;
-                if (mod.HasAsset(probePath)) {
+                if (loader?.Exists(mod, probePath) ?? mod.HasAsset(probePath)) {
                     count++;
                 }
                 else {

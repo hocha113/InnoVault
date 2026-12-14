@@ -6,14 +6,14 @@ using System.Collections.Generic;
 namespace InnoVault.Rigs2D.Physics
 {
     /// <summary>
-    /// 接触场：给一个圆（<paramref name="center"/>, <paramref name="radius"/>）找它与地形的接触。
-    /// 有接触返回 <see langword="true"/>：法线从地面指向圆心一侧，穿深为正（已嵌入）；没有接触返回 <see langword="false"/>
-    /// <br/>整身刚体（<see cref="Rig2DBody"/>）把每个胶囊拆成一串圆来问它；口径可插拔：只认顶面的地表（巨物，虚体穿岩）、完整物块（小体型）、平地（沙盒 / 图鉴舞台）
+    /// 接触场：给定圆（<paramref name="center"/>, <paramref name="radius"/>）查询其与地形的接触。
+    /// 有接触时返回 <see langword="true"/>，法线由地面指向圆心一侧，穿深为正（已嵌入）；无接触时返回 <see langword="false"/>
+    /// <br/>整身刚体（<see cref="Rig2DBody"/>）会将每个胶囊拆成一串圆依次查询；可按需求切换接触场实现（如仅检测顶面的高度场、完整实心物块格或水平地面）
     /// </summary>
     public delegate bool Rig2DContactField(Vector2 center, float radius, out Rig2DContact contact);
 
     /// <summary>
-    /// 接触场原件：平地、折线、高度场、物块格，以及取最深接触的组合。游戏宿主分部另给物块版（<c>Tiles</c> / <c>TileSurface</c>）
+    /// 内置接触场实现：水平地面、折线、高度场、物块格，以及取最大穿深的组合。游戏运行时分部另提供物块版（<c>Tiles</c> / <c>TileSurface</c>）
     /// </summary>
     public static partial class Rig2DContactFields
     {
@@ -37,9 +37,9 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 高度场：<paramref name="groundAt"/>(x, 参考 y) → 该列在参考高度以下的第一个地面 y（没有返回 <see cref="float.NaN"/>）。
-        /// 在圆的水平跨度上按 <paramref name="sampleStep"/> 采样成折线，取圆心到折线的最近点：圆心在线下 = 已嵌入（穿深 = 半径 + 距离），
-        /// 否则穿深 = 半径 − 距离。台阶的陡边自然成为墙面；参考高度 = 圆顶再往上 <paramref name="lookUp"/>，所以头顶之上的岩层不参与（虚体穿岩）
+        /// 高度场：<paramref name="groundAt"/>(x, 参考 y) 返回该列在参考高度以下的第一个地面 y（无地面返回 <see cref="float.NaN"/>）。
+        /// 在圆的水平跨度上按 <paramref name="sampleStep"/> 采样为折线，取圆心到折线的最近点：圆心位于折线下方表示已嵌入（穿深 = 半径 + 距离），
+        /// 否则穿深 = 半径 − 距离。台阶的陡边会自然形成侧面法线；参考高度取圆顶上方 <paramref name="lookUp"/>，因此头顶上方的地形不会参与检测
         /// </summary>
         /// <param name="groundAt">(x, 参考 y) → 地面 y</param>
         /// <param name="sampleStep">采样间距（像素）</param>
@@ -53,7 +53,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 静态折线地面（点按 x 升序；两端之外按端点高度水平延伸）：沙盒里的斜坡、台阶
+        /// 静态折线地面（点按 x 升序，两端之外按端点高度水平延伸），适用于斜坡或台阶等自定义折线地形
         /// </summary>
         public static Rig2DContactField Polyline(IReadOnlyList<Vector2> points, float sampleStep = 4f) {
             if (points == null || points.Count == 0) {
@@ -101,7 +101,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 组合：逐个问，取穿深最大的一处
+        /// 组合多个接触场：逐个查询并取穿深最大的一处接触
         /// </summary>
         public static Rig2DContactField Combine(params Rig2DContactField[] fields) {
             if (fields == null || fields.Length == 0) {
@@ -144,7 +144,7 @@ namespace InnoVault.Rigs2D.Physics
                 xs[k] = x;
                 ys[k] = groundAt(x, refY);
             }
-            //圆心正下方的那一段决定"在线上还是线下"
+            //由圆心正下方的折线段判定圆心位于地形上方还是下方
             bool inside = false;
             Vector2 insideNormal = -Vector2.UnitY;
             for (int k = 0; k < n - 1; k++) {
@@ -287,7 +287,7 @@ namespace InnoVault.Rigs2D.Physics
                 return false;
             }
             Vector2 normal = d > 1e-3f ? (center - q) / d : -Vector2.UnitY;
-            //落在与实心邻格共享的内缝上（地面由多格拼成）：法线换成暴露面的方向，免得被缝挡住
+            //若法线指向与实心邻格共享的内部接边，忽略该次接触以避免被相邻物块间的缝隙卡住
             if (normal.Y < -0.5f && solid(tx, ty - 1) || normal.Y > 0.5f && solid(tx, ty + 1)
                 || normal.X < -0.5f && solid(tx - 1, ty) || normal.X > 0.5f && solid(tx + 1, ty)) {
                 contact = default;

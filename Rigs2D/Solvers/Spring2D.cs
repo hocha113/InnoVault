@@ -4,9 +4,9 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 弹簧与平滑原件（纯函数，无状态）
-    /// <br/>两种口味：临界阻尼弹簧（角频率 ω rad/s，秒制步长，无过冲、跟手速度只由 ω 决定）
-    /// 与速度弹簧（每帧 <c>vel = (vel + (target − pos) × spring) × damping</c>，有滞后 / 过冲 / 余摆，质量感来源）
+    /// 弹簧与平滑工具函数（纯函数，无状态）
+    /// <br/>提供两类实现：临界阻尼弹簧（角频率 ω rad/s，秒制步长，无过冲、收敛速度仅由 ω 决定）
+    /// 与速度弹簧（每帧 <c>vel = (vel + (target − pos) × spring) × damping</c>，带滞后、过冲与余摆）
     /// </summary>
     public static class Spring2D
     {

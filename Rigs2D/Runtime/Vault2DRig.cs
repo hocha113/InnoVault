@@ -10,9 +10,9 @@ namespace InnoVault.Rigs2D.Runtime
     /// 2D 骨架资产：一份已解析的 <see cref="Rig2DDefinition"/> + 各贴图件的贴图句柄
     /// <br/>资产是共享的静态数据；每个实体用 <see cref="CreateInstance"/> 拿自己的可变实例。
     /// 热重载时定义被原地替换、<see cref="Version"/> 自增，实例在下一次 <c>Step</c> 自动重绑
-    /// <br/>加载入口：<c>[VaultLoaden("Assets/Rigs/SeaShrimp")]</c> 标记 <see cref="Vault2DRig"/> 静态字段（走 <c>Rig2DLoadenHandle</c>，
-    /// 两端都会填值：服务器只有定义没有贴图），或代码里 <c>Load</c> / <c>FromDefinition</c>；
-    /// 没有 tModLoader 的离线宿主用 <see cref="FromJson"/> + <see cref="UseDirectTextures"/>
+    /// <br/>加载入口：<c>[VaultLoaden("Assets/Rigs/ExampleRig")]</c> 标记 <see cref="Vault2DRig"/> 静态字段（走 <c>Rig2DLoadenHandle</c>，
+    /// 两端都会填值：服务器仅加载定义而不加载贴图），或通过代码调用 <c>Load</c> / <c>FromDefinition</c>；
+    /// 不依赖模组文件系统时使用 <see cref="FromJson"/> 配合 <see cref="UseDirectTextures"/>
     /// </summary>
     public sealed partial class Vault2DRig
     {
@@ -60,7 +60,7 @@ namespace InnoVault.Rigs2D.Runtime
         public bool IsValid => Definition != null && Definition.Resolved && Definition.BoneCount > 0;
 
         /// <summary>
-        /// 日志里的来源标注（游戏端为「模组名/路径」）
+        /// 日志里的来源标注（游戏端为 模组名/路径）
         /// </summary>
         internal string SourceHint { get; private set; }
 
@@ -77,10 +77,10 @@ namespace InnoVault.Rigs2D.Runtime
             SourceHint = SourcePath;
         }
 
-        //==================== 离线宿主 ====================
+        //==================== 直接构建 ====================
 
         /// <summary>
-        /// 直接从 JSON 文本建资产（不经模组文件系统；离线宿主与测试用）。解析失败返回带 <see cref="LastError"/> 的无效资产
+        /// 直接从 JSON 文本构建资产（不经模组文件系统，适用于独立预览或单元测试）。解析失败返回带 <see cref="LastError"/> 的无效资产
         /// </summary>
         /// <param name="json">骨架 JSON 文本</param>
         /// <param name="sourceHint">日志来源标注（通常是文件路径）</param>
@@ -233,7 +233,7 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 宿主取贴图句柄（游戏构建里按模组资产解析；离线构建没有实现）
+        /// 解析宿主贴图句柄（游戏构建中按模组资产解析，无宿主实现时为空操作）
         /// </summary>
         partial void ResolveHostTextures(Rig2DDefinition def);
 

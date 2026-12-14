@@ -128,13 +128,13 @@ namespace InnoVault.PRT
         public PRTLayersModeEnum PRTLayersMode = PRTLayersModeEnum.InWorld;
         /// <summary>
         /// 渲染层级，决定该粒子由 <see cref="PRTRender"/> 在哪个绘制阶段交给 <see cref="PRTRender.DrawLayer"/> 渲染
-        /// 默认为 <see cref="PRTRenderLayer.BeforeInfernoRings"/>，与历史 PRT 单点渲染时机一致
+        /// 默认为 <see cref="PRTRenderLayer.BeforeInfernoRings"/>
         /// 与决定混合方式的 <see cref="PRTDrawMode"/> 正交，可独立配置
         /// </summary>
         /// <remarks>
         /// 桶按帧懒加载：只有 <see cref="PRTLoader.PostUpdateEverything"/> 末尾会标脏并在下一帧首个渲染钩子里重建桶
-        /// 因此<b>在 <see cref="AI"/> 或更晚的钩子里修改本字段，要等到下一帧才会真正生效</b>
-        /// 推荐在 <see cref="SetProperty"/> 中（粒子刚生成时）一次性设定，避免出现"切换帧"视觉断层
+        /// 因此在 <see cref="AI"/> 或更晚的钩子里修改本字段，要等到下一帧才会生效
+        /// 推荐在 <see cref="SetProperty"/> 中（粒子刚生成时）设定，避免切换渲染层时出现闪烁
         /// </remarks>
         public PRTRenderLayer RenderLayer = PRTRenderLayer.BeforeInfernoRings;
         /// <summary>
@@ -144,19 +144,19 @@ namespace InnoVault.PRT
         /// <summary>
         /// 是否启用对象池复用本实例的子类型默认为<see langword="false"/>
         /// 子类显式重写为<see langword="true"/>表明自身的所有可变字段都会在<see cref="SetProperty"/>或<see cref="Reset"/>中被正确初始化
-        /// 不重写则保持现状语义（每次<see cref="PRTLoader.NewParticle(int, Vector2, Vector2, Color, float, int, int, int)"/>都会通过工厂委托新建对象）
+        /// 不重写时每次<see cref="PRTLoader.NewParticle(int, Vector2, Vector2, Color, float, int, int, int)"/>都会通过工厂委托新建对象
         /// </summary>
         /// <remarks>
-        /// 启用池化的子类有两点<b>额外约束</b>，违反会出现脏数据或不工作：
+        /// 启用池化的子类有两点额外约束，违反会出现脏数据或不工作：
         /// <list type="number">
-        /// <item><b>缓存数组类初始化必须放 <see cref="SetProperty"/>，不能放构造函数</b>
+        /// <item>缓存数组类初始化必须放 <see cref="SetProperty"/>，不能放构造函数
         ///     被池回收过的实例不会再次走构造函数；<see cref="Reset"/> 会把 <see cref="oldPositions"/>/<see cref="oldRotations"/>
         ///     置为 <see langword="null"/>，依赖它们的拖尾/插值代码必须在 <see cref="SetProperty"/> 中重新调用
         ///     <see cref="InitializePositionCache"/>/<see cref="InitializeRotationCache"/>/<see cref="InitializeCaches"/></item>
-        /// <item><b>新增的字段必须在重写 <see cref="Reset"/> 时清零</b>
+        /// <item>新增的字段必须在重写 <see cref="Reset"/> 时清零
         ///     基类 <see cref="Reset"/> 只覆盖 <see cref="BasePRT"/> 自身的字段，子类自定义字段需要 <c>base.Reset()</c> 后自行复位</item>
         /// </list>
-        /// 池容量为 <see cref="PRTLoader.MaxPoolPerType"/>（默认 4096），超过部分的"死亡"实例会被直接丢弃给 GC
+        /// 池容量为 <see cref="PRTLoader.MaxPoolPerType"/>（默认 4096），超过部分的死亡实例会被直接丢弃给 GC
         /// 这意味着在大量同类粒子集中死亡时，一旦池满，多余实例的复用收益就退化为普通分配/回收的开销
         /// 总体内存上界 ≈ 池化类型数 × <see cref="PRTLoader.MaxPoolPerType"/> × 单实例字节，按需评估
         /// </remarks>
@@ -243,8 +243,8 @@ namespace InnoVault.PRT
         /// <summary>
         /// 当本实例被对象池回收前调用，用于把<see cref="BasePRT"/>自身的所有可变字段重置为构造默认值
         /// 默认实现已经覆盖了基类全部字段子类如果引入了自己的状态字段，且声明<see cref="CanPool"/>为<see langword="true"/>，
-        /// 则<b>必须</b>重写此方法把这些字段也复位（推荐先<see langword="base"/>.<see cref="Reset"/>，再恢复自身字段），
-        /// 否则下一次从池中取出时会保留上一辈子的脏数据
+        /// 则必须重写此方法把这些字段也复位（推荐先调用 <see langword="base"/>.<see cref="Reset"/>，再复位自身字段），
+        /// 否则下次从池中取出时会保留上次使用残留的脏数据
         /// </summary>
         public virtual void Reset() {
             Frame = default;

@@ -4,7 +4,7 @@ namespace InnoVault.Narrative.Runtime
 {
     /// <summary>
     /// 会话的运行期阶段。与存档层的 <see cref="ScenarioProgress"/> 分工：<br/>
-    /// 这里描述"此刻在播什么"，而 <see cref="ScenarioProgress"/> 描述"这个场景到底有没有看完"
+    /// 本枚举表示当前会话的播放阶段，而 <see cref="ScenarioProgress"/> 表示场景的持久化进度
     /// </summary>
     public enum NarrativeSessionPhase
     {

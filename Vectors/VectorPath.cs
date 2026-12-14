@@ -348,7 +348,7 @@ namespace InnoVault.Vectors
         /// <param name="d">路径数据</param>
         /// <param name="relativeTolerance">
         /// 曲线展平容差相对图形长边的比例（默认 1/400）。路径会被放大多少倍绘制，就把它缩小多少：
-        /// 目标是「容差 × 绘制倍率 ≤ 0.25 像素」，例如 [-1,1] 字形放到 400 像素 → 长边 2 × 200 倍 → 取 1/1600
+        /// 目标为容差 × 绘制倍率 ≤ 0.25 像素，例如 [-1,1] 字形放到 400 像素 → 长边 2 × 200 倍 → 取 1/1600
         /// </param>
         public static VectorPath FromSvg(string d, float relativeTolerance) {
             if (string.IsNullOrWhiteSpace(d)) {
@@ -491,7 +491,7 @@ namespace InnoVault.Vectors
         }
 
         /// <summary>
-        /// 环形扇区（闭合多边形）：外弧 + 内弧；<paramref name="innerRadius"/> ≤ 0 时退化为饼形。可直接填充，也可描边成轮廊
+        /// 环形扇区（闭合多边形）：外弧 + 内弧；<paramref name="innerRadius"/> ≤ 0 时退化为饼形。可直接填充，也可描边成轮廓
         /// <br/>扫过整圈（|sweep| ≥ 2π）时返回两条闭合子路径（外环 + 反向内环），填充按 <see cref="FillRule"/> 自动挖孔，描边为两个同心圆
         /// </summary>
         public static VectorPath Sector(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments = 0) {

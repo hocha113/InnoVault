@@ -7,7 +7,7 @@ namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
     /// 一条带状件的运行时可变状态，覆盖在 <see cref="Ribbon2DDef"/> 的设计值之上
-    /// <br/>消费方每帧按需改写（受击变宽、蓄力变亮、纹理滚动、换色贴图），渲染器只读
+    /// <br/>调用方每帧按需修改（如宽度变化、亮度调整、纹理滚动或替换贴图），渲染器只读
     /// </summary>
     public struct Ribbon2DState
     {

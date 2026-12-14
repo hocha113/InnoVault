@@ -12,8 +12,8 @@ namespace InnoVault.Rigs2D.Solvers
     /// <br/>骨骼：<c>[基节, 腿节, 胫节]</c>，髋 = 基节静息传播出的近端；静息方向 = 基节静息轴向（或 <see cref="Normal"/> 覆盖）
     /// <br/>参数：<c>coxaSwingMax</c> 0.8、<c>kneeSpanMin</c> 0.12、<c>kneeSpanMax</c> 0.94、<c>kneeHysteresis</c> 0.12、
     /// <c>maxReachFactor</c> 0.995、<c>slack</c> 12、<c>reachTrim</c> 6、<c>targetSolver</c> / <c>targetIndex</c>
-    /// <br/>活塞胫：<c>tibiaWorldDir</c>（世界弧度，缺省关；给 π/2 即"胫节永远竖直"的机械腿画法：膝在腿节圆与胫向垂线的交点，
-    /// 足端顺胫向推出，误差由足端沿垂线滑动吃掉；此模式下膝极性 / 跨距窗不参与）
+    /// <br/>活塞胫：<c>tibiaWorldDir</c>（世界弧度，默认关闭；设为 π/2 时胫节始终竖直，膝落在腿节圆与胫向垂线的交点，
+    /// 足端顺胫向推出，误差由足端沿垂线滑动吸收；此模式下膝极性与跨距窗不参与）
     /// </summary>
     public sealed class ThreeBoneLegSolver : Rig2DSolver, IRig2DReactive
     {
@@ -69,8 +69,8 @@ namespace InnoVault.Rigs2D.Solvers
         /// </summary>
         public float Limp { get; set; }
         /// <summary>
-        /// 目标偏移（世界像素）：加在解析出的足端目标上。给胫节末端再接一段脚掌 / 爪时，
-        /// 消费方把目标退回一掌长（<c>-padDir * padLen</c>），本求解器只解到踝，脚掌骨由消费方从 <see cref="FootPos"/> 铺到真实足端
+        /// 目标偏移（世界像素）：叠加在解析出的足端目标上。若胫节末端还接有一段脚掌，
+        /// 调用方可将目标退回一掌长（<c>-padDir * padLen</c>），本求解器仅解到踝关节，脚掌骨由调用方从 <see cref="FootPos"/> 铺至真实足端
         /// </summary>
         public Vector2 TargetOffset { get; set; }
         /// <summary>
@@ -224,8 +224,8 @@ namespace InnoVault.Rigs2D.Solvers
             Vector2 footPos;
             float kneeAng;
             if (!float.IsNaN(tibiaWorldDir)) {
-                //活塞胫：胫节锁定世界方向，膝落在"名义膝点所在、垂直于胫向的直线"与腿节圆的交点上（取离名义膝点近的一支），
-                //足端顺着胫向从膝重新推出——胫节始终笔直，足端沿垂线滑动吃掉误差；腿节圆够不到该直线时整肢沿胫向伸直
+                //活塞胫：胫节锁定朝向，膝取名义膝点垂线与腿节圆的最近交点，
+                //足端顺胫向推出并沿垂线滑动吸收误差；腿节圆未相交时整肢沿胫向伸直
                 //胫向跟着角色系转（整身翻滚时活塞胫仍相对身体竖直）；FrameRotation 为 0 时即世界角
                 float tibiaDir = tibiaWorldDir + Rig.FrameRotation;
                 Vector2 tdir = new(MathF.Cos(tibiaDir), MathF.Sin(tibiaDir));
@@ -262,7 +262,7 @@ namespace InnoVault.Rigs2D.Solvers
                 else {
                     pref.Normalize();
                 }
-                //膝偏好是角色系里的"上"：整身转过去时跟着转
+                //膝偏好向量位于角色坐标系，随角色系转角同步旋转
                 if (Rig.FrameRotation != 0f) {
                     float fc = MathF.Cos(Rig.FrameRotation), fs = MathF.Sin(Rig.FrameRotation);
                     pref = new Vector2(fc * pref.X - fs * pref.Y, fs * pref.X + fc * pref.Y);

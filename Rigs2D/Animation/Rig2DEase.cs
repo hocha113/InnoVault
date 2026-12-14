@@ -26,27 +26,27 @@ namespace InnoVault.Rigs2D.Animation
         /// </summary>
         EaseOut,
         /// <summary>
-        /// 硬到位：<c>1 − (1 − x)^p × (1 − b·x)</c>（p 缺省 3.2、b 缺省 0.12）；斩是事件不是过程，首帧就到七成
+        /// 硬到位：<c>1 − (1 − x)^p × (1 − b·x)</c>（p 默认 3.2、b 默认 0.12），首帧即可推进大部分位移，适合需要瞬间到位的打击动作
         /// </summary>
         HardStop,
         /// <summary>
-        /// 加速撞上去：<c>x^k</c>（k 缺省 1.7）；巨物出手，末帧最快
+        /// 末段加速：<c>x^k</c>（k 默认 1.7），前期缓慢、末帧最快
         /// </summary>
         Heavy,
         /// <summary>
-        /// 过冲缓收：<c>缓收(x) + a·sin(πx)·(1 − x)</c>（a 缺省 0.06）
+        /// 过冲缓收：<c>缓收(x) + a·sin(πx)·(1 − x)</c>（a 默认 0.06）
         /// </summary>
         Overshoot,
         /// <summary>
-        /// 阶跃：到终点才跳
+        /// 阶跃：到达终点时直接跳变
         /// </summary>
         Step,
         /// <summary>
-        /// 甩过头包络（叠加用）：<c>0 &lt; x &lt; 1.25</c> 时 <c>sin(1.6πx)·e^(−3.2x) / 0.445</c>，到位为 0、约两成处甩到 1、六成回正再反带一点
+        /// 过冲回弹包络（叠加用）：<c>0 &lt; x &lt; 1.25</c> 时 <c>sin(1.6πx)·e^(−3.2x) / 0.445</c>，起点为 0、约 0.2 处达峰值 1、约 0.6 处回正并小幅反摆
         /// </summary>
         Whip,
         /// <summary>
-        /// 衰减正弦鼓包（叠加用）：<c>0 &lt; x &lt; 1</c> 时 <c>sin(πx)·(1 − d·x)</c>（d 缺省 0.3），出手后沉胯吸收一类
+        /// 衰减正弦包络（叠加用）：<c>0 &lt; x &lt; 1</c> 时 <c>sin(πx)·(1 − d·x)</c>（d 默认 0.3），常用于发力后的缓冲下沉
         /// </summary>
         SinDecay,
         /// <summary>
@@ -139,7 +139,7 @@ namespace InnoVault.Rigs2D.Animation
         }
 
         /// <summary>
-        /// 从文本解析；认不出按线性
+        /// 从文本解析；无法识别时回退为线性
         /// </summary>
         public static Rig2DEase Parse(string text) {
             if (string.IsNullOrWhiteSpace(text)) {

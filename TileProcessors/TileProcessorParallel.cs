@@ -10,8 +10,8 @@ namespace InnoVault.TileProcessors
 {
     /// <summary>
     /// 提供给<see cref="TileProcessor.CollectGroupLinks"/>的邻接收集器<br/>
-    /// 在其中push本实体的邻居物块坐标，框架据此把同一连通网络的TP划入同一并行岛屿<br/>
-    /// 只需声明位置邻接即可（无需依赖运行期连接状态），框架保证"交互图 ⊆ 邻接图"时的线程安全
+    /// 在其中添加本实体的邻居物块坐标，框架据此把同一连通网络的TP划入同一并行岛屿<br/>
+    /// 只需声明位置邻接即可（无需依赖运行期连接状态），只要交互图包含于声明的邻接图内，框架即保证线程安全
     /// </summary>
     public readonly struct TPGroupLinkBuilder
     {
@@ -31,7 +31,7 @@ namespace InnoVault.TileProcessors
     }
 
     /// <summary>
-    /// TP更新并行调度的薄适配层：把TP领域的概念（按<see cref="ParallelExecutionKind"/>分桶、
+    /// TP更新并行调度的适配层：把TP的分桶策略（<see cref="ParallelExecutionKind"/>）、
     /// 物块坐标邻接、按ID计数、死亡/击杀语义）桥接到通用并行引擎<see cref="VaultParallel"/>
     /// 与通用连通分量划分器<see cref="IslandPartitioner{T}"/><br/>
     /// 所有通用的并发机制（命令缓冲、对象池、线程本地随机数、岛屿并查集、负载均衡、开关）都不在此处特化
@@ -54,8 +54,8 @@ namespace InnoVault.TileProcessors
 
         #region 开关与诊断（转发到通用引擎）
         /// <summary>
-        /// 并行更新总开关，置为<see langword="false"/>则完全回退到历史的单线程更新路径，便于排障<br/>
-        /// 这是用户可手动控制的全局主开关，与"因异常自动禁用"是两条独立的回退路径
+        /// 并行更新总开关，置为<see langword="false"/>则完全回退到单线程更新路径，便于排障<br/>
+        /// 这是用户可手动控制的全局主开关，与因异常自动禁用的状态相互独立
         /// </summary>
         public static bool EnableParallel {
             get => VaultParallel.EnableParallel;
@@ -98,7 +98,7 @@ namespace InnoVault.TileProcessors
         public static void MarkTopologyDirty() => partitioner.MarkDirty();
 
         /// <summary>
-        /// 给定世界中的活跃TP实体总数，判断本帧是否应当走并行路径：需同时满足"全局主开关开启"与"TP未因异常被自动禁用"
+        /// 给定世界中的活跃TP实体总数，判断本帧是否应当走并行路径：需同时满足全局主开关开启且TP未因异常被自动禁用
         /// </summary>
         internal static bool ShouldRunParallel(int activeCount) => !autoDisabledByError && VaultParallel.ShouldRunParallel(activeCount);
 
@@ -125,7 +125,7 @@ namespace InnoVault.TileProcessors
         internal static void EnqueueErrorText(string text) => VaultParallel.EnqueueError(text);
 
         /// <summary>
-        /// 入队一个"死亡判定"产生的击杀（会触发服务端死亡广播），统一在Phase 2主线程处理
+        /// 入队一个由死亡判定触发的击杀（会触发服务端死亡广播），统一在Phase 2主线程处理
         /// </summary>
         internal static void EnqueueDeath(TileProcessor tp) => VaultParallel.Defer(() => TileProcessorSystem.KillNow(tp));
 
@@ -145,7 +145,7 @@ namespace InnoVault.TileProcessors
                     return;
                 }
             }
-            //仅串行单线程兜底：并行期 ID 恒 ∈ [0, TP_ID_Count)、Counters 大小恒 = TP_ID_Count、buf 恒非空，必然走上面的线程本地累加分支而不可达此处，因此对普通字典的写入不会并发
+            //仅在串行阶段执行：并行期 ID 均在 [0, TP_ID_Count) 内且 Counters 大小等于 TP_ID_Count、buf 非空，必然走上面的线程本地累加分支，不会并发写入全局字典
             if (TP_ID_To_InWorld_Count.ContainsKey(id)) {
                 TP_ID_To_InWorld_Count[id]++;
             }
@@ -154,7 +154,7 @@ namespace InnoVault.TileProcessors
 
         #region 岛屿构建（TP领域邻接 -> 通用划分器）
         /// <summary>
-        /// 按需重建并行岛屿，把TP的物块坐标邻接解析喂给通用划分器
+        /// 按需重建并行岛屿，将TP的物块坐标邻接关系传入通用划分器
         /// </summary>
         internal static void EnsureIslands()
             => partitioner.EnsureBuilt((int)Main.GameUpdateCount, MaxRebuildIntervalFrames, CollectGroupedItems, CollectNeighbors);
@@ -248,7 +248,7 @@ namespace InnoVault.TileProcessors
             groupedScan.Clear();
             linkScratch.Clear();
             LastFrameUsedParallel = false;
-            //复位"因异常自动禁用"，使新世界可重新尝试并行（避免一次异常永久降级）
+            //复位异常自动禁用标记，使新世界可重新尝试并行（避免一次异常永久降级）
             autoDisabledByError = false;
         }
     }

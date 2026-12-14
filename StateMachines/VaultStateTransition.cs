@@ -23,10 +23,8 @@ namespace InnoVault.StateMachines
     }
 
     /// <summary>
-    /// 声明式状态转移规则<br/>
-    /// 既可作为"普通转移"（指定<see cref="FromState"/>，仅当当前处于该状态时评估），<br/>
-    /// 也可作为"Any-State 转移"（<see cref="FromState"/>为<see langword="null"/>，在任意状态下评估）<br/>
-    /// 通常由<see cref="VaultStateMachineBuilder{TContext}"/>构造，运行时也可手动 new 后塞入<see cref="VaultStateMachine{TContext}.Transitions"/>
+    /// 状态转移规则：既可指定 <see cref="FromState"/> 作为普通转移，也可留空作为 Any-State 转移（任意状态下均参与评估）<br/>
+    /// 通常由 <see cref="VaultStateMachineBuilder{TContext}"/> 创建，也可在运行时手动加入 <see cref="VaultStateMachine{TContext}.Transitions"/>
     /// </summary>
     /// <typeparam name="TContext">承载状态机的上下文类型</typeparam>
     public sealed class VaultStateTransition<TContext>
@@ -45,14 +43,11 @@ namespace InnoVault.StateMachines
         /// </summary>
         public Func<IVaultState<TContext>> TargetFactory { get; init; }
         /// <summary>
-        /// 转移优先级，<b>数值越大越先评估</b>，仅在 Any-State 转移之间生效（普通转移不冲突）<br/>
-        /// 同优先级按注册顺序评估
+        /// 转移优先级，数值越大越先评估，仅在 Any-State 转移之间生效；同优先级按注册顺序评估
         /// </summary>
         public int Priority { get; init; }
         /// <summary>
-        /// 是否一次性触发<br/>
-        /// 一旦匹配并发生切换，<see cref="Fired"/>会被置为<see langword="true"/>，再不参与评估<br/>
-        /// 适合阶段切换（"血量低于60%"只想触发一次）
+        /// 是否一次性触发：首次匹配并切换后 <see cref="Fired"/> 会被置为 <see langword="true"/>，不再参与评估（例如血量阈值阶段切换）
         /// </summary>
         public bool Once { get; init; }
         /// <summary>

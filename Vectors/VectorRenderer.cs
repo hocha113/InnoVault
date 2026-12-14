@@ -40,7 +40,7 @@ namespace InnoVault.Vectors
         public SamplerState Sampler;
         /// <summary>
         /// 自带着色器里接收变换矩阵的参数名（如 <c>"transformMatrix"</c>）；非空时按 <see cref="Space"/> 自动赋值，
-        /// 消费者不必再手算 <c>VaultUtils.GetTransfromMatrix()</c>，也不会再把世界坐标误减一次 <c>screenPosition</c>
+        /// 调用方不必再手算 <c>VaultUtils.GetTransfromMatrix()</c>，也不会再把世界坐标误减一次 <c>screenPosition</c>
         /// </summary>
         public string MatrixParameter;
         /// <summary>
@@ -89,7 +89,7 @@ namespace InnoVault.Vectors
     /// <summary>
     /// 网格后端：把 <see cref="VectorMesh"/> 以 <c>DrawUserIndexedPrimitives</c> 提交给显卡
     /// <br/>批次规则：Deferred 批次内可直接调用（SpriteBatch 会在 End 冲刷时重设自身状态），但已排队的精灵会晚于本次网格落到画面，需要严格层序时先 End 再画再 Begin；
-    /// <b>Immediate 批次内必须在 <see cref="VectorDrawOptions.SpriteBatch"/> 填入该批次</b>，否则同批次后续精灵会沿用本次提交留下的着色器（Immediate 只在 Begin 时设一次着色器）
+    /// Immediate 批次内必须在 <see cref="VectorDrawOptions.SpriteBatch"/> 填入该批次，否则同批次后续精灵会沿用本次提交留下的着色器（Immediate 只在 Begin 时设一次着色器）
     /// <br/>只允许在渲染线程调用
     /// </summary>
     public static class VectorRenderer
@@ -207,7 +207,7 @@ namespace InnoVault.Vectors
             => DrawStroke(path, style, in transform, new VectorDrawOptions(sb, space, effect, texture) { Blend = BlendState.AlphaBlend });
 
         /// <summary>
-        /// 一步完成：描一条输出空间点列并提交。旧 <c>Trail.TrailPositions</c> + <c>DrawTrail(effect)</c> 的直接替代
+        /// 一步完成：描一条输出空间点列并提交
         /// </summary>
         public static void DrawStroke(ReadOnlySpan<Vector2> points, StrokeStyle style, in VectorDrawOptions options, bool closed = false) {
             scratch.Clear();
@@ -241,8 +241,8 @@ namespace InnoVault.Vectors
             => DrawFill(path, style, in transform, new VectorDrawOptions(sb, space, effect, texture) { Blend = BlendState.AlphaBlend });
 
         /// <summary>
-        /// 提交一份手写网格（<see cref="VertexPositionColorTexture"/>），不改动着色器，沿用设备当前已 Apply 的 pass：
-        /// 旧 <c>Trail.DrawUserPrimitives</c> 的直接替代。需要自动矩阵与着色器时改用 <see cref="Draw(VectorMesh, in VectorDrawOptions)"/>
+        /// 提交一份手写网格（<see cref="VertexPositionColorTexture"/>），不改动着色器，沿用设备当前已 Apply 的 pass；
+        /// 需要自动矩阵与着色器时改用 <see cref="Draw(VectorMesh, in VectorDrawOptions)"/>
         /// </summary>
         public static void DrawUserMesh(VertexPositionColorTexture[] vertices, int vertexCount, short[] indices, int indexCount) {
             if (vertices == null || indices == null || vertexCount < 3 || indexCount < 3 || Main.dedServ) {
@@ -259,7 +259,7 @@ namespace InnoVault.Vectors
         public static void DrawUserMesh(VertexPositionColorTexture[] vertices, short[] indices)
             => DrawUserMesh(vertices, vertices?.Length ?? 0, indices, indices?.Length ?? 0);
 
-        /// <summary>提交一份 <see cref="ColoredVertex"/> 手写网格，沿用设备当前着色器；旧 <c>Trail.DrawUserPrimitives(ColoredVertex[], short[])</c> 的直接替代</summary>
+        /// <summary>提交一份 <see cref="ColoredVertex"/> 手写网格，沿用设备当前着色器</summary>
         public static void DrawUserMesh(ColoredVertex[] vertices, short[] indices) {
             if (vertices == null || indices == null || vertices.Length < 3 || indices.Length < 3 || Main.dedServ) {
                 return;
@@ -313,7 +313,7 @@ namespace InnoVault.Vectors
             return basicEffect;
         }
 
-        //关剔除但沿用调用方的裁剪开关：舞台裁剪内的网格不得画出裁剪框
+        //关闭背面剔除但保留调用方的裁剪开关，避免超出裁剪区域绘制
         private static RasterizerState CullNoneLike(RasterizerState source) {
             if (source == null || !source.ScissorTestEnable) {
                 return RasterizerState.CullNone;

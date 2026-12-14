@@ -5,7 +5,7 @@ namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
     /// 求解器类型注册表：类型名 → 工厂
-    /// <br/>内建类型在首次访问时注册；消费方可用 <see cref="Register"/> 接入自己的求解器，之后即可在 JSON 里按类型名引用
+    /// <br/>内建类型在首次访问时注册；调用方可通过 <see cref="Register"/> 接入自定义求解器，随后即可在 JSON 中按类型名引用
     /// </summary>
     public static class Rig2DSolverRegistry
     {

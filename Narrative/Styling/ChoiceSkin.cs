@@ -98,7 +98,7 @@ namespace InnoVault.Narrative.Styling
         /// <summary>样式切换或选项列表变化时重置皮肤状态</summary>
         public virtual void Reset() { }
 
-        /// <summary>选择框标题文案，消费者可重写以接入本地化</summary>
+        /// <summary>选择框标题文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveChoiceTitle() => "Choose";
 
         /// <summary>绘制选择框面板</summary>

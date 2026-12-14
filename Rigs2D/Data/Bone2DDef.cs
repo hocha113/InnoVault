@@ -4,8 +4,8 @@ namespace InnoVault.Rigs2D.Data
 {
     /// <summary>
     /// 一根骨骼的静态定义
-    /// <br/>骨骼用"近端关节位置 + 轴向角 + 长度"描述，轴向从近端指向远端（尖端）
-    /// <br/>子骨骼的 <see cref="Offset"/> 与 <see cref="Rotation"/> 都在父骨骼的局部系里表达：
+    /// <br/>骨骼由近端关节位置、轴向角与长度描述，轴向从近端指向远端（尖端）
+    /// <br/>子骨骼的 <see cref="Offset"/> 与 <see cref="Rotation"/> 均在父骨骼局部系中表达：
     /// x 沿父骨骼轴向，y 为轴向顺时针转 90° 的方向（屏幕系 y 向下）
     /// </summary>
     public sealed class Bone2DDef

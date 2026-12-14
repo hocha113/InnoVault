@@ -6,11 +6,11 @@ using System;
 namespace InnoVault.Rigs2D.Physics
 {
     /// <summary>
-    /// 世界物体挂到骨骼上：拾起那一刻先保持物体的世界变换（按当时相对骨骼的位姿钉住，手一动它就跟着动，不会一下跳进手里），
-    /// 再在若干帧内平滑混到握法（骨骼局部的握点与握角）；扔出时按最近一帧的实际运动给出线速度与角速度，消费方拿去生成飞行物
-    /// <br/>骨骼局部系：原点 = 骨骼近端，x 沿骨、y 沿骨的侧向（镜像骨架时侧向取反，握角按镜像取反，与贴图件的镜像规则一致）
-    /// <br/>双手持械用 <see cref="WeaponGripSolver"/> 的世界来源（<c>worldWeight</c>）；这里给的是单骨挂接：一手抓起的石块、嵌在身上的斧、被抓住的角色
-    /// <br/>纯本地表现量：挂 / 摘的时机来自消费方已同步的状态
+    /// 将世界物体挂接到骨骼上：拾起时先保持物体当时的相对骨骼位姿（避免瞬间跳移），
+    /// 再在若干帧内平滑过渡到目标握点与握角；脱离时按最近一帧的位移给出线速度与角速度，供调用方生成抛射体
+    /// <br/>骨骼局部系：原点为骨骼近端，x 沿骨轴、y 沿骨骼侧向（镜像骨架时侧向和握角同步取反，与贴图件的镜像规则一致）
+    /// <br/>双手持械使用 <see cref="WeaponGripSolver"/> 的世界来源（<c>worldWeight</c>）；此类用于单骨挂接（例如手持物件或附着在身上的物体）
+    /// <br/>纯本地表现量，挂接与脱离的时机由调用方已同步的状态决定
     /// </summary>
     public sealed class Rig2DAttachment
     {
@@ -22,15 +22,15 @@ namespace InnoVault.Rigs2D.Physics
         private float lastRotation;
         private bool hasLast;
 
-        /// <summary>挂在哪副骨架上（摘下后保留，便于再挂）</summary>
+        /// <summary>挂接的目标骨架（脱离后保留，便于再次挂接）</summary>
         public Rig2DInstance Rig { get; private set; }
-        /// <summary>挂在哪根骨上；未挂为 -1</summary>
+        /// <summary>挂接的骨骼索引；未挂接时为 -1</summary>
         public int Bone { get; private set; } = -1;
-        /// <summary>是否挂着</summary>
+        /// <summary>当前是否处于挂接状态</summary>
         public bool Attached => Bone >= 0 && Rig != null;
-        /// <summary>物体位置（骨架空间，世界骨架即世界）；未挂时由消费方写</summary>
+        /// <summary>物体位置（骨架空间，世界骨架即世界坐标）；未挂接时由调用方写入</summary>
         public Vector2 Position { get; set; }
-        /// <summary>物体朝向（弧度）；未挂时由消费方写</summary>
+        /// <summary>物体朝向（弧度）；未挂接时由调用方写入</summary>
         public float Rotation { get; set; }
         /// <summary>目标握点（骨骼局部，Scale 为 1 的像素）</summary>
         public Vector2 GripOffset { get; set; }
@@ -44,7 +44,7 @@ namespace InnoVault.Rigs2D.Physics
         public float Blend => blendFrames <= 0f ? 1f : MathHelper.Clamp(blendTime / blendFrames, 0f, 1f);
 
         /// <summary>
-        /// 直接放置（未挂时）：消费方每帧写物体在世界里的位姿，速度按帧差更新
+        /// 未挂接时直接设置世界位姿，并按帧间位移更新速度
         /// </summary>
         public void SetWorld(Vector2 position, float rotation) {
             Position = position;
@@ -53,7 +53,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 挂上：记下物体此刻相对骨骼的位姿，在 <paramref name="blendFrames"/> 帧内混到 (<paramref name="gripOffset"/>, <paramref name="gripRotation"/>)
+        /// 挂接到指定骨骼：记录当前相对位姿，并在 <paramref name="blendFrames"/> 帧内过渡到 (<paramref name="gripOffset"/>, <paramref name="gripRotation"/>)
         /// </summary>
         public void Attach(Rig2DInstance rig, int bone, Vector2 gripOffset, float gripRotation, int blendFrames = 8) {
             if (rig == null || (uint)bone >= (uint)rig.Bones.Length) {
@@ -69,18 +69,18 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 按名挂上
+        /// 按骨骼名称挂接
         /// </summary>
         public void Attach(Rig2DInstance rig, string bone, Vector2 gripOffset, float gripRotation, int blendFrames = 8)
             => Attach(rig, rig?.Bone(bone) ?? -1, gripOffset, gripRotation, blendFrames);
 
         /// <summary>
-        /// 摘下：位姿停在最后一帧，<see cref="Velocity"/> / <see cref="AngularVelocity"/> 留着给飞行物当初速度
+        /// 脱离骨骼：位姿停留在最后一帧，保留 <see cref="Velocity"/> 与 <see cref="AngularVelocity"/> 供抛出初速度使用
         /// </summary>
         public void Detach() => Bone = -1;
 
         /// <summary>
-        /// 每帧在 <c>rig.Step()</c> 之后调用：挂着时按骨骼位姿（混合中的局部位姿）算出世界位姿，并更新速度
+        /// 每帧在 <c>rig.Step()</c> 之后调用：挂接期间按混合后的骨骼局部位姿计算世界位姿，并更新速度
         /// </summary>
         public void Update(float dt = 1f) {
             if (Attached) {

@@ -35,7 +35,7 @@ namespace InnoVault.Actors
         /// </summary>
         public int WhoAmI;
         /// <summary>
-        /// 该实体在其所在槽位上的"代"标识，由服务器在生成时分配并随网络包传输
+        /// 该实体在其所在槽位上的代数标识，由服务器在生成时分配并随网络包传输
         /// <br>用于在槽位被复用后区分新旧实体，阻断延迟到达的过期数据包造成的张冠李戴</br>
         /// </summary>
         public ushort Generation;
@@ -45,7 +45,7 @@ namespace InnoVault.Actors
         [SyncVar]
         public bool Active;
         /// <summary>
-        /// 该实体的命中箱的高度，以像素为单位
+        /// 该实体的命中箱的宽度，以像素为单位
         /// </summary>
         [SyncVar]
         public int Width;
@@ -154,7 +154,7 @@ namespace InnoVault.Actors
                 { type, this }
             };
             //预编译无参构造为委托，避免在 Clone/AddActor 路径上反复触发 Activator.CreateInstance 的反射开销
-            //失败时不抛出（例如缺少公共无参构造），Clone 会自动回退到 Activator.CreateInstance 兜底
+            //失败时不抛出（例如缺少公共无参构造），Clone 会自动回退到 Activator.CreateInstance
             try {
                 ActorLoader.ActorFactory[type] = Expression.Lambda<Func<Actor>>(Expression.New(type)).Compile();
             } catch (Exception ex) {
@@ -188,9 +188,9 @@ namespace InnoVault.Actors
 
         #region 并行更新
         /// <summary>
-        /// 本Actor的并行更新策略，默认<see cref="ParallelExecutionKind.Serial"/>（与历史行为逐字节一致）<br/>
+        /// 本Actor的并行更新策略，默认<see cref="ParallelExecutionKind.Serial"/>（主线程串行更新）<br/>
         /// 重写为<see cref="ParallelExecutionKind.Independent"/>以加入多线程更新<br/>
-        /// 一旦opt-in，<see cref="AI"/>内的副作用（生成物/发包/随机数/销毁）必须改走
+        /// 启用后，<see cref="AI"/>内的副作用（生成物/发包/随机数/销毁）必须改走
         /// <see cref="DeferSpawnItem"/>、<see cref="DeferSpawnProjectile"/>、<see cref="DeferNetSend"/>、
         /// <see cref="Rand"/>、<see cref="RequestKill"/>等线程安全入口<br/>
         /// 注意：<see cref="SolidActor"/>已在碰撞层串行提前更新，固定为<see cref="ParallelExecutionKind.Serial"/>
@@ -200,7 +200,7 @@ namespace InnoVault.Actors
         /// <summary>
         /// 线程安全的随机数源：并行阶段返回当前线程本地的随机数发生器，串行阶段回退到<see cref="Main.rand"/><br/>
         /// 并行更新中务必使用它而非直接使用<see cref="Main.rand"/>（后者非线程安全）<br/>
-        /// 注意：并行阶段返回的线程本地随机源序列不可复现、且与线程分配相关，<b>不保证客户端/服务端一致</b>，仅可用于纯视觉/局部效果；
+        /// 注意：并行阶段返回的线程本地随机源序列不可复现、且与线程分配相关，不保证客户端/服务端一致，仅可用于纯视觉/局部效果；
         /// 任何需要跨端一致的随机必须由服务器决定后广播
         /// </summary>
         protected UnifiedRandom Rand => VaultParallel.CurrentRandom ?? Main.rand;
@@ -289,7 +289,7 @@ namespace InnoVault.Actors
         /// <param name="reader"></param>
         public void ReceiveSyncData(BinaryReader reader) => SyncVarManager.Receive(this, reader);
         /// <summary>
-        /// 写出生成 / 晚加入所需的附加数据，用于把"非 <see cref="SyncVarAttribute"/> 的内部 AI 状态"
+        /// 写出生成 / 晚加入所需的附加数据，用于将未标记 <see cref="SyncVarAttribute"/> 的内部 AI 状态
         /// (例如运动相位、原点、计时器、朝向)纳入生成包与全量快照
         /// <br>这样晚加入的客户端可以正确重建该实体，而不必依赖出生位置反推不变量(那会导致永久错位)</br>
         /// <br>读写顺序必须与 <see cref="ReceiveExtraData"/> 完全一致</br>

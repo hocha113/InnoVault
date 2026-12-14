@@ -41,7 +41,7 @@ namespace InnoVault.Videos
 
     /// <summary>
     /// 有播放器开着 <see cref="VaultVideoPlayer.SilenceMusic"/> 时把世界内的背景音乐切成静音
-    /// <br/>音乐槽 0 即"无音乐"，与原版音乐音量为 0 时走同一分支；优先级取最高，压过 Boss 音乐
+    /// <br/>音乐槽 0 表示无音乐，与原版音乐音量为 0 时走同一分支；优先级取最高，可覆盖 Boss 音乐
     /// </summary>
     internal sealed class VideoMusicSilence : ModSceneEffect
     {

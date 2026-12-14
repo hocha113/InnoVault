@@ -10,9 +10,9 @@ namespace InnoVault.Scenarios
     /// 会话（从菜单进入世界到保存退出）之外没有任何场景实例<br/>
     /// 任意时刻舞台层恰好一个拥有舞台的实例（<see cref="Stage"/>），不拥有舞台的实例挂在它下面，
     /// 或者挂在会话层（<see cref="VaultScenario.SurvivesTravel"/>）<br/>
-    /// 多人模式下场景树由服务器裁决：服务器上的调用直接执行并同步给所有客户端；客户端上的调用变成发给服务器的请求，
-    /// 结果是 <see cref="ScenarioResult.Pending"/>，被拒绝时触发 <see cref="RequestRejected"/>。换舞台会带走服务器上的所有玩家：
-    /// 服务器换掉自己的世界，客户端在原连接上重新接收新舞台
+    /// 多人模式下场景树由服务器权威维护：服务器调用直接执行并同步给所有客户端；客户端调用会转为发往服务器的请求，
+    /// 返回 <see cref="ScenarioResult.Pending"/>，被拒绝时触发 <see cref="RequestRejected"/>。换舞台会带走服务器上的全部玩家：
+    /// 服务器切换自身世界，客户端在原连接上重新接收新舞台
     /// </summary>
     public static partial class ScenarioDirector
     {
@@ -73,9 +73,9 @@ namespace InnoVault.Scenarios
         public static ScenarioRejectReason Availability => CheckAvailability();
 
         /// <summary>
-        /// 此刻能否发起换舞台，<see cref="ScenarioRejectReason.None"/> 表示可以。在 <see cref="Availability"/> 之外还问换舞台后端此刻能不能开始：
-        /// 例如当前世界是别的模组用自己的读档代码换进来的，换舞台会被拒绝（<see cref="ScenarioRejectReason.NotReady"/>），激活区域场景不受影响。
-        /// 回城、传送门这类换舞台的入口用它判断是否可用。多人客户端上换舞台由服务器裁决，这里只有 <see cref="Availability"/> 那一层
+        /// 当前能否发起换舞台，<see cref="ScenarioRejectReason.None"/> 表示可以。除 <see cref="Availability"/> 外还会检查换舞台后端状态
+        /// （例如当前世界是由其他模组自行加载时将返回 <see cref="ScenarioRejectReason.NotReady"/>，不影响激活区域场景）。
+        /// 适用于回城、传送门等换舞台入口；多人客户端由服务器决定，此处仅校验 <see cref="Availability"/>
         /// </summary>
         public static ScenarioRejectReason TravelAvailability {
             get {
@@ -92,9 +92,8 @@ namespace InnoVault.Scenarios
         }
 
         /// <summary>
-        /// 此刻内存里这块舞台属于哪个舞台场景，读档线程与世界卸载钩子里也能问：平时就是 <see cref="Stage"/>；换舞台途中，旧舞台存盘之前是离开的那一个，
-        /// 之后是要进的那一个；多人客户端还没拿到服务器的场景树时（出生之前、刚出生）是世界数据里带来的那个场景的<b>模板</b>。
-        /// 主菜单里为空。用 <c>is</c> 判断类型，或者用 <see cref="IsStageLoaded{T}"/>
+        /// 当前内存中的世界所属的舞台场景，可在读档线程与世界卸载钩子中查询：平时等同于 <see cref="Stage"/>；换舞台期间，旧舞台存盘前为离开的舞台，
+        /// 之后为目标舞台；多人客户端收到场景树快照前为世界数据中携带的场景模板；主菜单中为空。可用 <c>is</c> 判断类型，或调用 <see cref="IsStageLoaded{T}"/>
         /// </summary>
         public static VaultScenario LoadedStage {
             get {
@@ -332,7 +331,7 @@ namespace InnoVault.Scenarios
         /// </param>
         public static ScenarioResult ReturnHome(string anchor = null) => Travel(VaultScenario.FindTemplate(typeof(RootScenario)), anchor);
 
-        //gate 在实例组合完成、结构校验通过之后调用，返回非空表示拒绝；服务器处理客户端请求时用它接入裁决钩子
+        //gate 在实例组合完成、结构校验通过后调用，返回非空表示拒绝；服务器处理客户端请求时由此接入授权钩子
         private static ScenarioResult ActivateCore(VaultScenario template, VaultScenario parent, Action<VaultScenario> setup, Func<VaultScenario, ScenarioResult?> gate) {
             if (!TryCreate(template, setup, out VaultScenario instance, out ScenarioResult failure)) {
                 return failure;
@@ -451,7 +450,7 @@ namespace InnoVault.Scenarios
             ActivateTree(arriving, null, false, _travel);
         }
 
-        //后端即将生成一块舞台（世界已清空并定好尺寸，生成步骤尚未执行）：派发全局钩子，只在裁决端
+        //后端即将生成舞台（世界已清空并设置好尺寸，生成步骤尚未执行）：派发全局钩子，仅在权威端执行
         internal static void NotifyStageGenerating(ScenarioTransition transition) {
             VaultScenario scenario = transition?.To;
             if (scenario == null) {
@@ -765,7 +764,7 @@ namespace InnoVault.Scenarios
             Stage = null;
             Root = null;
             _waitingForClip = false;
-            //目标场景先看一眼即将离开的舞台：旧舞台仍在、尚未停用也未存盘
+            //目标场景在旧舞台停用与保存前执行预备钩子
             VaultScenario arriving = transition?.To;
             if (arriving != null && arriving.Status == ScenarioStatus.Pending) {
                 Guard(arriving, "OnApproach", () => arriving.InvokeApproach(transition));
@@ -773,7 +772,7 @@ namespace InnoVault.Scenarios
             if (departing != null) {
                 DeactivateTree(departing, transition);
             }
-            //先切到存盘阶段再交给后端：后端开头派发的 PreSaveAndQuit 会走到 EndSession，那时必须认得出这是后端在换舞台，而不是离场中的保存退出
+            //先切至存盘阶段再交给后端，使后端触发 PreSaveAndQuit -> EndSession 时能识别这是换舞台而非退出会话
             TravelPhase = ScenarioTravelPhase.Saving;
             //服务器：先让客户端也停用各自的旧舞台子树、卸载本地世界，再换世界
             CommitServerTravel(transition);
@@ -936,7 +935,7 @@ namespace InnoVault.Scenarios
             _active.Add(instance);
             RegisterNetId(instance);
 
-            //舞台场景：宿主先补上实际种子、摆正世界边界，激活钩子看到的就是完整的舞台
+            //舞台场景：先由后端补全实际种子并修正世界边界，使后续激活钩子读取到完整状态
             if (instance.Stage is ScenarioStage ownedStage) {
                 Guard(instance, "StageBackend.OnStageActivated", () => ScenarioPlatform.StageBackend?.OnStageActivated(ownedStage));
             }
@@ -1057,8 +1056,7 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //节点开关变了（这一端自己改的，或者服务器同步来的）：停用的区域放走里面的玩家，重建合成快照，
-        //再按节点树的先序通知启停状态变了的节点（被开关的节点，以及跟着它变的整棵子树）
+        //节点开关变化后：释放已停用区域中的玩家、重建运行时快照，再按先序通知有效启停状态发生变化的节点
         private static void ApplyNodeSwitches(VaultScenario scenario) {
             IReadOnlyList<ScenarioNode> nodes = scenario.AllNodes;
             List<ScenarioNode> changed = null;

@@ -5,7 +5,7 @@ using Terraria;
 
 namespace InnoVault.Rigs2D
 {
-    //游戏宿主：把平台接缝接回 tModLoader / InnoVault 的原实现（与拆分前逐字同式）
+    //游戏宿主实现：将 Rigs2D 平台桥接装配到 tModLoader 与 InnoVault
     public static partial class Rig2DPlatform
     {
         static partial void InstallHost() {

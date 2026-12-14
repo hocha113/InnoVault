@@ -36,8 +36,8 @@ namespace InnoVault.Rigs2D.Runtime
 
         /// <summary>
         /// 从模组文件加载骨架定义，并指定贴图持有方式（见 <see cref="Rig2DTextureMode"/>）
-        /// <br/><see cref="Rig2DTextureMode.Owned"/>：加载时不碰任何贴图，消费方在要画之前 <see cref="AcquireTextures"/>、
-        /// 不再需要时 <see cref="ReleaseTextures"/>；持有期间贴图逐张后台解码、首次绘制时上传，没到的件这几帧不画
+        /// <br/><see cref="Rig2DTextureMode.Owned"/>：加载时不预加载贴图，调用方在绘制前调用 <see cref="AcquireTextures"/>、
+        /// 不再需要时调用 <see cref="ReleaseTextures"/>；持有期间后台逐张解码、首次绘制时上传，尚未就绪的部件暂不绘制
         /// </summary>
         public static Vault2DRig Load(Mod mod, string path, Rig2DTextureMode mode) {
             if (mod == null || string.IsNullOrEmpty(path)) {

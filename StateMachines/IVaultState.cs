@@ -13,30 +13,24 @@
         /// </summary>
         int StateId { get; }
         /// <summary>
-        /// 当前状态的人类可读名称，默认实现使用类型短名，用于调试与日志
+        /// 状态显示名称，默认取类型短名，用于调试与日志
         /// </summary>
         string StateName { get; }
         /// <summary>
-        /// 在状态成为<see cref="VaultStateMachine{TContext}.CurrentState"/>时调用一次<br/>
-        /// 该方法是状态实例化路径的唯一公共入口，适合放置初始化、计数器归零、动作起手等逻辑
+        /// 在状态成为 <see cref="VaultStateMachine{TContext}.CurrentState"/> 时调用一次，适合放置初始化、计数器归零与动作起手逻辑
         /// </summary>
-        /// <param name="machine">驱动该状态的状态机实例，可用于直接调用<see cref="VaultStateMachine{TContext}.ChangeState(IVaultState{TContext}, string)"/>切换</param>
+        /// <param name="machine">驱动该状态的状态机实例，可用于直接调用 <see cref="VaultStateMachine{TContext}.ChangeState(IVaultState{TContext}, string)"/> 切换</param>
         /// <param name="ctx">状态所处的上下文实例</param>
         void OnEnter(VaultStateMachine<TContext> machine, TContext ctx);
         /// <summary>
-        /// 在状态保持期间，每帧调用一次<br/>
-        /// 在多人模式下，无论客户端还是服务端，<see cref="OnUpdate"/>都会被驱动；<br/>
-        /// 但仅<b>服务端</b>返回非<see langword="null"/>且不同于当前状态的实例时才会真正发生状态切换（<see cref="VaultStateMachine{TContext}.ServerAuthoritative"/>默认为<see langword="true"/>）<br/><br/>
-        /// <b>客户端语义</b>：当<see cref="VaultStateMachine{TContext}.ServerAuthoritative"/>为<see langword="true"/>时，<br/>
-        /// 客户端调用<see cref="OnUpdate"/>但<b>会丢弃</b>其返回的下一状态——客户端的状态切换只能通过<see cref="INetStateSync{TContext}"/>从服务端被动同步进来<br/>
-        /// 因此：希望"两端一致"的视觉/特效/计时副作用应当写在<see cref="OnUpdate"/>体内并自驱动；<br/>
-        /// 任何"满足条件就切到下一状态"的判定都<b>不要</b>依赖返回值在客户端生效，而应当声明为<see cref="VaultStateTransition{TContext}"/>或<see cref="PhaseTrigger{TContext}"/>，<br/>
-        /// 由服务端裁决后再通过<see cref="INetStateSync{TContext}"/>下发
+        /// 在状态保持期间每帧调用一次<br/>
+        /// 多人模式下客户端与服务端均会调用此方法；当 <see cref="VaultStateMachine{TContext}.ServerAuthoritative"/> 为 <see langword="true"/>（默认）时，<br/>
+        /// 仅服务端返回的非空新状态会触发切换，客户端会忽略返回值，并通过 <see cref="INetStateSync{TContext}"/> 被动同步服务端状态<br/>
+        /// 因此，双端一致的视觉表现与局部计时可写在 <see cref="OnUpdate"/> 中；条件切换应声明为 <see cref="VaultStateTransition{TContext}"/> 或 <see cref="PhaseTrigger{TContext}"/>，由服务端统一判定后同步
         /// </summary>
         /// <param name="machine">驱动该状态的状态机实例</param>
         /// <param name="ctx">状态所处的上下文实例</param>
-        /// <returns>返回非<see langword="null"/>表示请求切换到该新状态；返回<see langword="null"/>表示保持当前状态<br/>
-        /// 注意客户端会无视该返回值——详见上文"客户端语义"</returns>
+        /// <returns>返回非 <see langword="null"/> 表示请求切换到该新状态；返回 <see langword="null"/> 表示保持当前状态（服务端权威模式下客户端会忽略返回值）</returns>
         IVaultState<TContext> OnUpdate(VaultStateMachine<TContext> machine, TContext ctx);
         /// <summary>
         /// 在该状态被替换前调用一次，配对于<see cref="OnEnter"/><br/>

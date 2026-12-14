@@ -48,7 +48,7 @@ namespace InnoVault.RenderHandles
 
         /// <summary>
         /// 按当前绘制状态构造一片切片：记下批次快照、真实相机与截图状态<br/>
-        /// 框架分发天空阶段时自行构造；自己从 <c>CustomSky.Draw</c> 转发时（例如天空阶段不可用时的兜底天空）也可以用它得到同一套量
+        /// 框架分发天空阶段时自行构造；从 <c>CustomSky.Draw</c> 转发时（例如天空阶段不可用时的回退实现）也可使用它获得相同状态
         /// </summary>
         /// <param name="spriteBatch">当前的背景批次，一般就是 <see cref="Main.spriteBatch"/></param>
         /// <param name="minDepth">深度下界</param>

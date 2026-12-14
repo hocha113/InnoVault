@@ -6,7 +6,7 @@ using Terraria;
 namespace InnoVault.Scenarios
 {
     //小世界地下涂黑死窗。两处单点修改代替整体替换方法体：
-    //①非 force 时的行域钳制改为"force 或场景要求整幅涂黑"；②循环里地狱行的亮度阈值比较值可由场景改写
+    //①非 force 时的行域钳制改为 force 或场景要求整幅涂黑；②循环里地狱行的亮度阈值比较值可由场景改写
     internal sealed class DrawBlackTakeover : ScenarioTakeover
     {
         private static readonly MethodInfo _showInvisibleWalls = typeof(Main).GetMethod(nameof(Main.ShouldShowInvisibleWalls), BindingFlags.Public | BindingFlags.Static);
@@ -38,7 +38,7 @@ namespace InnoVault.Scenarios
                 }
                 //两个锚点都找到之后才写入。栈：get_UnderworldLayer 之后栈顶是一个 int，换成场景给的行号
                 hell.EmitDelegate(static (int row) => ScenarioDrawRules.HellRow(row));
-                //栈：ldarg.1 之后栈顶是 force，换成"force 或场景要求整幅涂黑"
+                //栈：ldarg.1 之后栈顶是 force，换成 force 或场景要求整幅涂黑
                 clamp.Index++;
                 clamp.EmitDelegate(static (bool force) => ScenarioDrawRules.SkipRowClamp(force));
                 Succeed(il);
@@ -48,7 +48,7 @@ namespace InnoVault.Scenarios
         }
     }
 
-    //绘制规则的取值。地狱层的四项视觉（涂黑阈值、背景黑底、背景画、环境光）各自按"单独设置 → 总开关 HideUnderworld → 自动规则"的顺序取值
+    //绘制规则的取值。地狱层的四项视觉（涂黑阈值、背景黑底、背景画、环境光）各自按 单独设置 → 总开关 HideUnderworld → 自动规则 的顺序取值
     internal static class ScenarioDrawRules
     {
         //每个游戏帧在主线程算一次的结果：光照扫描逐格调用、还可能在别的线程上，不能在那里遍历各层

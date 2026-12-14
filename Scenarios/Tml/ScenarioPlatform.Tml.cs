@@ -3,7 +3,7 @@ using Terraria.ID;
 
 namespace InnoVault.Scenarios
 {
-    //游戏宿主：把平台接缝接到 tModLoader
+    //游戏宿主实现：将场景框架桥接到 tModLoader
     internal static partial class ScenarioPlatform
     {
         static partial void InstallHost() {

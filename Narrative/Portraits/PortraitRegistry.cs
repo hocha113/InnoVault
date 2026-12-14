@@ -23,7 +23,7 @@ namespace InnoVault.Narrative.Portraits
             return profile;
         }
 
-        /// <summary>注册（或获取已存在的）带模组前缀角色档案（推荐消费者使用）</summary>
+        /// <summary>注册（或获取已存在的）带模组前缀角色档案（推荐模组使用）</summary>
         public static SpeakerProfile Register(string modName, string name)
             => Register(CharacterId.ForMod(modName, name));
 

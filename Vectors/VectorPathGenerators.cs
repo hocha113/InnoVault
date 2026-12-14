@@ -68,7 +68,7 @@ namespace InnoVault.Vectors
 
         /// <summary>
         /// 对点列做随机偏移：每个点沿其局部法线偏移 <paramref name="amplitude"/> × [-1, 1]，
-        /// 再叠加一个半径不超过 <paramref name="spread"/> 的各向同性随机偏移（旧 <c>ThunderTrail.SetExpandWidth</c> 的语义，0 = 关）
+        /// 再叠加一个半径不超过 <paramref name="spread"/> 的各向同性随机偏移（0 = 关）
         /// </summary>
         /// <param name="source">原点列</param>
         /// <param name="destination">输出，长度不小于原点列</param>
@@ -142,9 +142,9 @@ namespace InnoVault.Vectors
     }
 
     /// <summary>
-    /// 位置历史环形缓冲：每 tick <see cref="Push"/> 一次当前位置，<see cref="AsSpan"/> 给出「旧 → 新」的连续点列直接喂给描边
+    /// 位置历史环形缓冲：每 tick <see cref="Push"/> 一次当前位置，<see cref="AsSpan"/> 给出从旧到新的连续点列供描边使用
     /// <br/>给没有 <c>oldPos</c> 的对象（NPC 部件、渲染点、UI 光标）做拖尾；<c>points[0]</c> 是最旧、<c>points[^1]</c> 是最新，
-    /// 配合 <see cref="StrokeStyle.Parameterization"/> = <see cref="StrokeParameterization.PointIndex"/> 与 <see cref="StrokeStyle.EndCap"/> 即旧 Trail 的画法
+    /// 可配合 <see cref="StrokeStyle.Parameterization"/> = <see cref="StrokeParameterization.PointIndex"/> 与 <see cref="StrokeStyle.EndCap"/> 绘制拖尾
     /// <br/>纯本地表现层数据，不参与网络同步
     /// </summary>
     public sealed class TrailHistory
@@ -204,7 +204,7 @@ namespace InnoVault.Vectors
             linearDirty = true;
         }
 
-        /// <summary>取「旧 → 新」顺序的连续点列（内部线性化缓存，下一次 <see cref="Push"/> 前有效）</summary>
+        /// <summary>取从旧到新顺序的连续点列（内部线性化缓存，下一次 <see cref="Push"/> 前有效）</summary>
         public ReadOnlySpan<Vector2> AsSpan() {
             if (linearDirty) {
                 int start = (head - Count + ring.Length) % ring.Length;
@@ -216,7 +216,7 @@ namespace InnoVault.Vectors
             return new ReadOnlySpan<Vector2>(linear, 0, Count);
         }
 
-        /// <summary>把「旧 → 新」的点列拷到 <paramref name="destination"/></summary>
+        /// <summary>把从旧到新的点列拷到 <paramref name="destination"/></summary>
         /// <returns>拷贝的点数</returns>
         public int CopyTo(Span<Vector2> destination) {
             ReadOnlySpan<Vector2> src = AsSpan();

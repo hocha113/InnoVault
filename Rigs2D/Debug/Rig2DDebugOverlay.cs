@@ -57,7 +57,7 @@ namespace InnoVault.Rigs2D.Debug
             if (Main.GameUpdateCount - rig.LastStepTick > 2u) {
                 return;
             }
-            //画布空间的骨架：先按消费方给的显示变换落到世界，再换到界面
+            //画布空间骨架先经调用方提供的显示变换转到世界坐标，再换算到界面坐标
             Func<Vector2, Vector2> display = rig.DebugTransform;
             Func<Vector2, Vector2> toScreen = display == null ? worldToScreen : p => worldToScreen(display(p));
 
@@ -69,7 +69,7 @@ namespace InnoVault.Rigs2D.Debug
                 Color c = IsSolverDriven(rig, b) ? drivenColor : boneColor;
                 if (!zeroLen) {
                     Rig2DDebugDraw.Line(sb, a, t, c * 0.85f, 2f);
-                    //尖端小箭：读出轴向
+                    //尖端箭头：指示骨骼朝向
                     Vector2 d = t - a;
                     if (d.LengthSquared() > 1f) {
                         d.Normalize();
@@ -91,7 +91,7 @@ namespace InnoVault.Rigs2D.Debug
                 Rig2DDebugDraw.Dot(sb, toScreen(pos), 3f, pieceColor);
             }
 
-            //带状件中心线：与渲染器同一条路径（含细分），读出条带实际走向
+            //带状件中心线：与渲染器走同一路径（含细分），显示条带实际走向
             for (int r = 0; r < rig.Ribbons.Length; r++) {
                 if (!rig.Ribbons[r].Visible) {
                     continue;
@@ -102,7 +102,7 @@ namespace InnoVault.Rigs2D.Debug
                 }
             }
 
-            //网格件：变形后的外接框（逐边画三角形太多，框足够看出整片跟没跟骨走）
+            //网格件外接框（逐三角形画线过于密集，仅显示变形后范围）
             for (int m = 0; m < rig.Meshes.Length; m++) {
                 if (!rig.Meshes[m].Visible || !Rig2DMeshRenderer.MeasureBounds(rig, m, rig.Bones, out Vector2 lo, out Vector2 hi)) {
                     continue;
@@ -130,7 +130,7 @@ namespace InnoVault.Rigs2D.Debug
                 Rig2DDebugDraw.Hitboxes(sb, rig, toScreen, hitboxColor * 0.8f);
             }
 
-            //整身刚体活在世界里：直接按世界坐标画（不经画布显示变换）
+            //整身刚体本身位于世界坐标系，直接按世界坐标绘制（不经过画布显示变换）
             rig.Body?.DebugDraw(sb, worldToScreen);
 
             Vector2 label = toScreen(rig.RootPosition) + new Vector2(8f, -22f);

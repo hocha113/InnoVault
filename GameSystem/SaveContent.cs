@@ -16,7 +16,7 @@ namespace InnoVault.GameSystem
     /// 此类仅供框架保存系统使用通过维护路径与 <see cref="TagCompound"/> 的映射，
     /// 可显著提升读取性能，尤其是在频繁访问相同存档文件时<br/>
     /// <br/>
-    /// ⚠注意事项：<br/>
+    /// 注意事项：<br/>
     /// 缓存内容为加载时的快照，不会自动同步磁盘变更；<br/>
     /// 调用 <see cref="Invalidate"/> 方法可手动清除指定路径的缓存；<br/>
     /// 所有通过 <see cref="SaveContent{T}.SaveTagToFile"/> 写入的内容应同时调用 <see cref="Set"/> 更新缓存；<br/>
@@ -205,7 +205,7 @@ namespace InnoVault.GameSystem
                     TagCache.Set(path, tag);
                     return true;
                 } catch (Exception ex) {
-                    //主文件损坏，记录后尝试 .bak 兜底（原子写入时由 ReplaceFileAtomic 自动保留的上一版）
+                    //主文件损坏，记录日志后尝试从 .bak 备份恢复
                     VaultMod.Instance.Logger.Warn($"[TryLoadRootTag] Failed to load NBT file at {path}: {ex}");
                 }
             }
@@ -268,7 +268,7 @@ namespace InnoVault.GameSystem
             try {
                 File.Replace(tempPath, path, backupPath, ignoreMetadataErrors: true);
             } catch {
-                //个别文件系统不支持 File.Replace，退化为“旧文件改名 .bak + 新文件就位”
+                //个别文件系统不支持 File.Replace，退化为将旧文件改名为 .bak 后再移动新文件
                 TryDeleteFile(backupPath);
                 File.Move(path, backupPath);
                 File.Move(tempPath, path);
@@ -546,7 +546,7 @@ namespace InnoVault.GameSystem
             }
 
             if (saveTag.Count == 0) {
-                //本次实例无数据：从已有存档中移除其旧条目，确保"清空"被持久化，而不是保留旧值
+                //本次实例无数据：从已有存档中移除旧条目，确保清空状态被持久化，而不是保留旧值
                 //仅当旧条目确实存在时才回写文件，避免无谓的写入
                 if (modTag.ContainsKey(save.LoadenName)) {
                     modTag.Remove(save.LoadenName);

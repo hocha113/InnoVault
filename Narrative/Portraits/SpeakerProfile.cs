@@ -7,10 +7,8 @@ using System.Collections.Generic;
 namespace InnoVault.Narrative.Portraits
 {
     /// <summary>
-    /// 角色档案：把"显示名"与"各表情立绘"集中登记一次，<br/>
-    /// 内容脚本只引用 <see cref="CharacterId"/> + <see cref="ExpressionId"/>，<br/>
-    /// 不再在每段对话里重复注册立绘，也不再用说话者名字的空格后缀区分表情<br/>
-    /// 立绘以 <see cref="Func{Texture2D}"/> 形式延迟解析，从而与具体资源加载方式无关
+    /// 角色档案：集中登记显示名与各表情立绘，供内容脚本按 <see cref="CharacterId"/> 与 <see cref="ExpressionId"/> 引用<br/>
+    /// 立绘以 <see cref="Func{Texture2D}"/> 形式延迟解析，与具体资源加载方式解耦
     /// </summary>
     public sealed class SpeakerProfile
     {

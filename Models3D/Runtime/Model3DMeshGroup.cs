@@ -23,7 +23,7 @@ namespace InnoVault.Models3D.Runtime
         /// <summary>
         /// 顶点数据
         /// <br/>当前固定使用 <see cref="VertexPositionNormalTexture"/> 以兼容 BasicEffect
-        /// <br/>对于蒙皮分组：此数组是"无动画时直接绘制的兜底姿态"，与 <see cref="BindVertices"/> 等价
+        /// <br/>对于蒙皮分组：此数组是无动画时直接绘制的默认姿态，与 <see cref="BindVertices"/> 等价
         /// </summary>
         public VertexPositionNormalTexture[] Vertices { get; }
         /// <summary>
@@ -78,6 +78,19 @@ namespace InnoVault.Models3D.Runtime
             MaterialName = materialName ?? string.Empty;
             Vertices = vertices ?? System.Array.Empty<VertexPositionNormalTexture>();
             Indices = indices ?? System.Array.Empty<int>();
+        }
+
+        /// <summary>构造带材质的网格分组；组装为静态模型时由 Vault3DModel.Create 统一验证并复制数组。</summary>
+        public static Model3DMeshGroup Create(VertexPositionNormalTexture[] vertices, int[] indices, Model3DMaterial material = null) =>
+            new Model3DMeshGroup(material?.Name, vertices, indices) { Material = material };
+
+        internal static bool HasValidIndices(int[] indices, int vertexCount) {
+            foreach (int index in indices) {
+                if ((uint)index >= (uint)vertexCount) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 }

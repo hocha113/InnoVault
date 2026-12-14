@@ -71,7 +71,7 @@ namespace InnoVault.GameSystem
         /// <summary>
         /// 是否启用该动画，返回 <see langword="false"/> 时本帧完全跳过、放行后续 TML 链（含 ModItem、GlobalItem 与
         /// <see cref="ItemOverride.UseStyle"/>），默认返回 <see langword="true"/><br/>
-        /// 这是动画的总开关，可在此根据任意条件决定是否启用——若需要在第三方模组或其它逻辑已接管使用动画时主动让位，
+        /// 这是动画的总开关，可在此根据任意条件决定是否启用；若需要在第三方模组或其它逻辑已接管使用动画时主动让位，
         /// 应在子类中重写本方法自行判断；框架本身不内置任何针对特定模组的兼容处理
         /// </summary>
         public virtual bool Active(Item item, Player player) => true;
@@ -125,8 +125,8 @@ namespace InnoVault.GameSystem
         /// <summary>
         /// 是否在玩家绘制阶段重申一次 <see cref="ApplyUseStyle"/>，默认 <see langword="true"/><br/>
         /// <see cref="ApplyUseStyle"/> 本身由 <see cref="Terraria.Player.ItemCheck"/> 在逻辑 tick 中派发，
-        /// 而 <see cref="Terraria.Player.itemRotation"/> / <see cref="Terraria.Player.itemLocation"/> 真正被消费是在绘制阶段——
-        /// 运动插值类模组（如 HighFPSSupport）会在每个渲染帧用相邻两个 tick 的混合值改写这两个字段，
+        /// 而 <see cref="Terraria.Player.itemRotation"/> / <see cref="Terraria.Player.itemLocation"/> 实际在绘制阶段生效，
+        /// 运动插值类模组会在每个渲染帧用相邻两个 tick 的混合值改写这两个字段，
         /// 与绘制阶段按实时鼠标重算的手臂 / 朝向（<see cref="ApplyUseItemFrame"/>）来源不同步，导致持握姿态闪烁<br/>
         /// 开启后，框架会在 <see cref="ApplyUseItemFrame"/> 派发（即 <see cref="Terraria.Player.PlayerFrame"/>，每渲染帧）
         /// 之后重新执行 <see cref="ApplyUseStyle"/>，使旋转、位置、朝向、手臂全部来自同一渲染帧的同一数据源，
@@ -143,7 +143,7 @@ namespace InnoVault.GameSystem
             if (!animation.ReapplyStyleOnDraw || Main.dedServ || Main.gamePaused || player.itemAnimation <= 0) {
                 return;
             }
-            //与原版 ItemCheck 取持握帧的口径一致（内部含 LoadItem）
+            //与原版 ItemCheck 取持握帧的方式一致（内部含 LoadItem）
             Rectangle heldItemFrame = Item.GetDrawHitbox(item.type, player);
             animation.ApplyUseStyle(item, player, heldItemFrame);
         }
@@ -190,7 +190,7 @@ namespace InnoVault.GameSystem
 
         /// <summary>
         /// 获取基于 <see cref="Player.itemAnimation"/> 的动画进度，范围 0（刚开始）到 1（结束）<br/>
-        /// 近战挥砍风格使用该进度，与原版挥砍的计时口径一致
+        /// 近战挥砍风格使用该进度，与原版挥砍计时一致
         /// </summary>
         public static float GetAnimationProgress(Player player) {
             if (player.itemAnimationMax <= 0) {
@@ -203,7 +203,7 @@ namespace InnoVault.GameSystem
         private const float GripPadding = 10f;
 
         /// <summary>
-        /// 将武器精灵稳定地锚定到玩家手部一侧（"清爽持握"）：在给定旋转下沿枪管长轴把精灵推到握持点，
+        /// 将武器精灵稳定锚定到玩家手部一侧：在给定旋转下沿枪管长轴把精灵推到握持点，
         /// 叠加自定义握点偏移与行走台阶补偿后，写入 <see cref="Player.itemRotation"/> 与 <see cref="Player.itemLocation"/>
         /// </summary>
         /// <param name="player">玩家</param>
@@ -222,7 +222,7 @@ namespace InnoVault.GameSystem
             player.itemRotation = MathHelper.WrapAngle(drawRotation);
 
             //沿枪管长轴把锚点从精灵中心推向手部：推移量 = 半个精灵长 + 固定握距
-            //此处取原始 rotation 的轴向即可——面朝左引入的 +π 翻转与方向符号在数学上正好相互抵消
+            //此处取原始 rotation 的轴向即可，面朝左引入的 +π 翻转与方向符号正好抵消
             float reachAlongBarrel = spriteSize.X * 0.5f + GripPadding;
             Vector2 gripShift = rotation.ToRotationVector2() * -reachAlongBarrel;
 
@@ -242,14 +242,14 @@ namespace InnoVault.GameSystem
             player.itemLocation = location;
         }
 
-        //玩家行走动画中身体上抬的"台阶帧"区间，持握需在这些帧做纵向补偿
+        //玩家行走动画中身体上抬的帧区间，持握需在这些帧做纵向补偿
         private static bool IsSteppingFrame(Player player) {
             int frame = player.bodyFrame.Y / player.bodyFrame.Height;
             return frame is (> 6 and < 10) or (> 13 and < 17);
         }
 
         /// <summary>
-        /// 将一个弧度旋转映射为 0 到 1 的"挥砍高度"（俯仰）<br/>
+        /// 将一个弧度旋转映射为 0 到 1 的挥砍俯仰高度<br/>
         /// 0 表示武器指向下方，1 表示指向上方（屏幕坐标 Y 轴向下），用于挑选挥砍时的身体帧
         /// </summary>
         public static float RadiansToPitch(float radians) {
@@ -267,7 +267,7 @@ namespace InnoVault.GameSystem
 
     /// <summary>
     /// 内置动画风格之一：瞄准持握<br/>
-    /// 实现"武器朝鼠标方向持握 + 复合前臂跟随 + 可选开火后坐力 / 起手摆动 + 行走帧微调"，
+    /// 提供武器朝鼠标方向持握、复合前臂跟随、可选开火后坐力、起手摆动与行走帧微调，
     /// 适用于枪械、法器等需要朝鼠标方向持握瞄准的物品<br/>
     /// 继承本类，设置 <see cref="ItemUseAnimation.TargetID"/> 与下列属性即可完成适配；
     /// 需要多人鼠标同步时重写 <see cref="ItemUseAnimation.GetAimWorldPosition"/>，

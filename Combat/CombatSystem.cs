@@ -2,7 +2,7 @@ using Terraria.ModLoader;
 
 namespace InnoVault.Combat
 {
-    //战斗契约的生命周期：换世界清空攻击体积与受击盒，卸载时连监听一起清
+    //战斗体积系统的生命周期：切换世界时清空攻击体积与受击盒，模组卸载时同时清空事件监听
     internal sealed class CombatSystem : ModSystem
     {
         public override void OnWorldUnload() {

@@ -11,8 +11,8 @@ namespace InnoVault.Debugs
     /// <summary>
     /// 矢量绘图模块（<c>InnoVault.Vectors</c>）的样例画廊，受 <see cref="DebugSettings.VectorsShowGallery"/> 控制，
     /// 通过 <c>/vaultdebug</c> 面板的 Vectors 页打开<br/>
-    /// 世界层（围绕玩家，网格后端）：旧 Trail 迁移条带、平铺纹理双遍闪电、四种接头对比（经 <see cref="VectorBatch"/> 一次提交）、渐变填充与描边、
-    /// 「O / A」孔洞填充、动画虚线环、SDF 抗锯齿与硬边并排、<see cref="TrailHistory"/> 跟随玩家的拖尾、SVG 字形弧长揭示、整份 <see cref="VectorDocument"/>、
+    /// 世界层（围绕玩家，网格后端）：拖尾条带、平铺纹理双遍闪电、四种接头对比（经 <see cref="VectorBatch"/> 一次提交）、渐变填充与描边、
+    /// O / A 孔洞填充、动画虚线环、SDF 抗锯齿与硬边并排、<see cref="TrailHistory"/> 跟随玩家的拖尾、SVG 字形弧长揭示、整份 <see cref="VectorDocument"/>、
     /// <see cref="JitterPath"/> 定期重掷 + <see cref="LineCap.Texture"/> 贴图端帽 + <see cref="StrokeStyle.WidthScale"/> 派生层<br/>
     /// 界面层（左下角面板，像素笔 + UI 空间网格）：环 / 弧 / 扇区 / 圆角矩形 / 虚线 / 辉光笔 / 参数式描边（含窗口揭示），同一字形两种后端并排，SVG 文档缩略图；
     /// 界面层网格提交都带 <see cref="VectorDrawOptions.SpriteBatch"/>，演示 Immediate 批次的自动恢复<br/>
@@ -37,7 +37,7 @@ namespace InnoVault.Debugs
         private static readonly TrailHistory history = new(48);
         private static readonly JitterPath jitter = new(16f, 5f);
 
-        //旧 Trail 迁移样板：按点序参数化、宽度随 t 增长、颜色沿身渐变、箭头端帽
+        //拖尾样例：按点序参数化、宽度随 t 增长、颜色沿身渐变、箭头端帽
         private static readonly StrokeStyle trailStyle = new() {
             Parameterization = StrokeParameterization.PointIndex,
             WidthFunction = t => 4f + 26f * t,
@@ -45,7 +45,7 @@ namespace InnoVault.Debugs
             EndCap = LineCap.Arrow,
             CapLength = 36f,
         };
-        //旧 ThunderTrail 光栅化：本体按贴图宽度平铺 + 1/4 宽加法流光
+        //双遍闪电样例：本体按贴图宽度平铺 + 1/4 宽加法流光
         private static readonly StrokeStyle boltBody = new() {
             Width = 22f,
             Color = new Color(170, 210, 255),
@@ -129,7 +129,7 @@ namespace InnoVault.Debugs
             //终点印章比起点小一截，演示两端尺寸不同
             EndCapScale = new Vector2(1.4f, 1.1f),
             CapRepeat = 2,
-            //A = 0 的端帽色 + 预乘 AlphaBlend = 纯加法：本体仍是 NonPremultiplied，只有端帽走加法（旧 ThunderTrail 光斑的画法）
+            //A = 0 的端帽色 + 预乘 AlphaBlend = 纯加法：本体仍是 NonPremultiplied，只有端帽走加法
             CapColor = new Color(190, 170, 255, 0),
             CapBlend = BlendState.AlphaBlend,
             UvMode = StrokeUvMode.Tile,

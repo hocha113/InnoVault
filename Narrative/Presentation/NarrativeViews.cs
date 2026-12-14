@@ -5,15 +5,15 @@ using System.Collections.Generic;
 namespace InnoVault.Narrative.Presentation
 {
     /// <summary>
-    /// 叙事视图注册表。视图在加载时把自己注册进来，<see cref="NarrativeRunner"/> 通过本表广播会话状态，<br/>
-    /// 从而与具体视图类型解耦——既支持框架默认视图，也支持消费者自定义视图
+    /// 叙事视图注册表。视图在加载时将自身注册进来，<see cref="NarrativeRunner"/> 通过本表广播会话状态，<br/>
+    /// 从而与具体视图类型解耦，同时支持框架默认视图与自定义视图
     /// </summary>
     public static class NarrativeViews
     {
         private static readonly List<INarrativeView> _views = [];
 
         /// <summary>
-        /// 是否允许框架内置默认视图自注册。复杂 consumer 可以在加载早期关闭对应默认视图，
+        /// 是否允许框架内置默认视图自注册。模组可在加载早期关闭对应默认视图，
         /// 再注册自己的 <see cref="INarrativeView"/> 实现，避免 UI 叠加显示
         /// </summary>
         public static bool UseDefaultDialogueView { get; set; } = true;
@@ -23,7 +23,7 @@ namespace InnoVault.Narrative.Presentation
         public static bool UseDefaultPopupView { get; set; } = true;
 
         /// <summary>
-        /// 是否允许框架内置默认 backlog 视图注册为生效视图。复杂 consumer 可关闭它，
+        /// 是否允许框架内置默认 backlog 视图注册为生效视图。模组可关闭它，
         /// 再注册自己的 <see cref="INarrativeBacklogView"/> 实现
         /// </summary>
         public static bool UseDefaultBacklogView { get; set; } = true;
@@ -35,7 +35,7 @@ namespace InnoVault.Narrative.Presentation
             }
         }
 
-        /// <summary>注销一个视图，用于替换默认视图或关闭临时 consumer 视图</summary>
+        /// <summary>注销一个视图，用于替换默认视图或关闭临时自定义视图</summary>
         public static void Unregister(INarrativeView view) {
             if (view != null) {
                 _views.Remove(view);

@@ -15,10 +15,10 @@ namespace InnoVault.Rigs2D.Runtime
     public delegate void Rig2DPieceDrawHook(Rig2DInstance rig, int pieceIndex, Texture2D texture, Rectangle frame);
 
     /// <summary>
-    /// 一次骨架绘制的环境：视口偏移、光照来源、整体着色、批次参数
-    /// <br/>把"画在世界里"与"画在图鉴舞台上"的差异收进一个结构体，渲染器本身不碰 <c>Main.screenPosition</c>；
-    /// 需要中途 End / Begin 的消费方（加色层、shader 层）从这里取批次矩阵与光栅态，保证与本体同一坐标系
-    /// <br/>世界环境 <c>World(alpha)</c> 在游戏宿主分部里（<c>Rigs2D/Tml</c>）；舞台环境 <see cref="Stage"/> 与宿主无关
+    /// 一次骨架绘制的环境：视口偏移、光照来源、整体着色与批次参数
+    /// <br/>将世界绘制与舞台绘制的差异收拢到一个结构体中，渲染器本身不直接访问 <c>Main.screenPosition</c>；
+    /// 需要中途 End / Begin 的调用方（如加色层或自定义 shader 层）可从中获取批次矩阵与光栅态，保证坐标系一致
+    /// <br/>世界环境 <c>World(alpha)</c> 位于游戏运行时分部（<c>Rigs2D/Tml</c>）；舞台环境 <see cref="Stage"/> 与宿主无关
     /// </summary>
     public partial struct Rig2DDrawContext
     {
@@ -47,7 +47,7 @@ namespace InnoVault.Rigs2D.Runtime
         /// </summary>
         public float Alpha;
         /// <summary>
-        /// 当前批次的变换矩阵（供消费方 End / Begin 时沿用）
+        /// 当前批次的变换矩阵（供调用方 End / Begin 时沿用）
         /// </summary>
         public Matrix BatchMatrix;
         /// <summary>

@@ -5,10 +5,9 @@ using Terraria.ModLoader.IO;
 namespace InnoVault.Narrative.History
 {
     /// <summary>
-    /// 对话历史存储的窄接口。只负责"运行时内存里有哪些条目"的追加 / 读取 / 清空，<br/>
-    /// 真正落盘由框架的 <c>NarrativeHistorySave</c>(<see cref="GameSystem.SaveContent{T}"/>) 承担<br/>
-    /// 消费者可以替换 <see cref="Services.NarrativeServices.History"/> 为自定义实现，框架仅依赖该契约，<br/>
-    /// 并自带 <see cref="MemoryNarrativeHistoryStore"/> 作为默认实现
+    /// 对话历史存储接口，负责运行时内存条目的追加、读取与清空，<br/>
+    /// 磁盘持久化由 <c>NarrativeHistorySave</c>（<see cref="GameSystem.SaveContent{T}"/>）承担<br/>
+    /// 模组可将 <see cref="Services.NarrativeServices.History"/> 替换为自定义实现，默认实现为 <see cref="MemoryNarrativeHistoryStore"/>
     /// </summary>
     public interface INarrativeHistoryStore
     {
@@ -24,7 +23,7 @@ namespace InnoVault.Narrative.History
 
     /// <summary>
     /// 默认的内存实现，带容量上限（超出丢弃最旧），并提供 <see cref="Save"/> / <see cref="Load"/> 的
-    /// <see cref="TagCompound"/> 序列化，供 <c>NarrativeHistorySave</c> 落盘 / 读回
+    /// <see cref="TagCompound"/> 序列化，供 <c>NarrativeHistorySave</c> 保存与读取
     /// </summary>
     public sealed class MemoryNarrativeHistoryStore : INarrativeHistoryStore
     {

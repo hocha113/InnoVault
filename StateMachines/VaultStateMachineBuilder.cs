@@ -4,11 +4,11 @@ using System.Collections.Generic;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 一组流畅 API 入口，用于声明式组装<see cref="VaultStateMachine{TContext}"/><br/>
+    /// 链式构建入口，用于组装 <see cref="VaultStateMachine{TContext}"/><br/>
     /// 典型用法：
     /// <code>
-    /// var fsm = VaultStateMachineBuilder.For&lt;DestroyerCtx&gt;(ctx)
-    ///     .WithNetSync(AiSlotNetSync&lt;DestroyerCtx&gt;.ForNpc(c =&gt; c.Npc, slot: 3))
+    /// var fsm = VaultStateMachineBuilder.For&lt;BossContext&gt;(ctx)
+    ///     .WithNetSync(AiSlotNetSync&lt;BossContext&gt;.ForNpc(c =&gt; c.Npc, slot: 3))
     ///     .Initial&lt;Intro&gt;()
     ///     .From&lt;Intro&gt;().To&lt;Patrol&gt;().When(c =&gt; c.Timer &gt; 120).End()
     ///     .AnyState().To&lt;Enraged&gt;().When(c =&gt; c.Npc.life * 2 &lt; c.Npc.lifeMax).Once().End()
@@ -87,24 +87,22 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 开始声明一条"普通转移"：当机器当前处于<typeparamref name="TFrom"/>时评估
+        /// 开始声明一条普通转移：仅在当前处于 <typeparamref name="TFrom"/> 状态时评估
         /// </summary>
         public TransitionBuilder<TContext> From<TFrom>() where TFrom : IVaultState<TContext>
             => new TransitionBuilder<TContext>(this, _pendingTransitions, typeof(TFrom));
 
         /// <summary>
-        /// 开始声明一条"Any-State 转移"：任意状态下都参与评估，支持<see cref="TransitionBuilder{TContext}.Priority(int)"/>排序
+        /// 开始声明一条 Any-State 转移：在任意状态下均参与评估，支持通过 <see cref="TransitionBuilder{TContext}.Priority(int)"/> 排序
         /// </summary>
         public TransitionBuilder<TContext> AnyState()
             => new TransitionBuilder<TContext>(this, _pendingTransitions, null);
 
         /// <summary>
-        /// 添加一个一次性<see cref="PhaseTrigger{TContext}"/>：当谓词命中时切换到指定目标状态<br/>
-        /// 等价于 AnyState 转移 + <c>.Once()</c>，但语义上更清晰
+        /// 添加一个一次性 <see cref="PhaseTrigger{TContext}"/>：当谓词满足时切换到目标状态
         /// </summary>
         /// <remarks>
-        /// 仅支持<b>无参</b>构造的目标状态。如果目标状态需要带闭包参数（例如把当前血量、随机种子等捕获进状态），<br/>
-        /// 请改用<see cref="PhaseController{TContext}.OnHpBelow"/>或<see cref="PhaseController{TContext}.OnCondition"/>，两者都接受<c>Func&lt;IVaultState&lt;TContext&gt;&gt;</c>形式的目标工厂
+        /// 仅支持无参构造的目标状态；若目标状态需要传入构造参数，请改用 <see cref="PhaseController{TContext}.OnHpBelow"/> 或 <see cref="PhaseController{TContext}.OnCondition"/>
         /// </remarks>
         /// <seealso cref="PhaseController{TContext}"/>
         public VaultStateMachineBuilder<TContext> Phase<TTarget>(Func<TContext, bool> when, Action<TContext> onFire = null, string label = null)
@@ -119,9 +117,8 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 完成构建并返回<see cref="VaultStateMachine{TContext}"/>；若已设置初始状态会立刻调用<see cref="VaultStateMachine{TContext}.SetInitialState"/><br/>
-        /// 转移列表会被重排为"AnyState(按 Priority 降序，同优先级保留注册顺序) → 普通转移(保留注册顺序)"<br/>
-        /// 运行时<see cref="VaultStateMachine{TContext}"/>依赖该顺序保证 Any-State 不会被普通转移覆盖
+        /// 完成构建并返回 <see cref="VaultStateMachine{TContext}"/>；若已指定初始状态会立即调用 <see cref="VaultStateMachine{TContext}.SetInitialState"/><br/>
+        /// 转移列表按 Any-State（Priority 降序，同优先级保持注册顺序）在前、普通转移（保持注册顺序）在后的顺序排列
         /// </summary>
         public VaultStateMachine<TContext> Build() {
             _machine = new VaultStateMachine<TContext>(_context, _blackboard);
@@ -132,8 +129,7 @@ namespace InnoVault.StateMachines
                 _machine.ServerAuthoritative = _pendingServerAuthoritative.Value;
             }
 
-            //List<T>.Sort 不是稳定排序——这里手工拆成两段，AnyState 段做稳定的优先级排序，普通段保留原序后拼回
-            //保证：1) AnyState 一定排在普通转移前；2) 同优先级 AnyState 保持注册顺序；3) 普通转移完全保持注册顺序
+            //List<T>.Sort 不保证稳定排序，拆分为两段排序后再合并以保持同优先级与普通转移的注册顺序
             List<VaultStateTransition<TContext>> all = _machine.Transitions;
             List<KeyValuePair<int, VaultStateTransition<TContext>>> anyStateIndexed = [];
             List<VaultStateTransition<TContext>> normals = [];
@@ -165,7 +161,7 @@ namespace InnoVault.StateMachines
                 _machine.SetInitialState(_initialState);
             }
 
-            //清空 pending 列表，避免重复调用 Build() 时把同一批转移/触发器塞进多个机器
+            //清空待添加列表，避免重复调用 Build() 时将同一批转移与触发器重复注册到多个状态机
             _pendingTransitions.Clear();
             _pendingPhaseTriggers.Clear();
             _initialState = null;
@@ -227,7 +223,7 @@ namespace InnoVault.StateMachines
         }
 
         /// <summary>
-        /// 标记为"一次性"：成功匹配后不再参与评估
+        /// 标记为一次性转移：成功匹配后不再参与后续评估
         /// </summary>
         public TransitionBuilder<TContext> Once() {
             _once = true;

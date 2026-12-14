@@ -12,7 +12,7 @@ namespace InnoVault.Concurrent
     /// <summary>
     /// 通用的并行执行引擎，与具体业务无关，提供：分批/分组并行执行、每线程命令缓冲与对象池、
     /// 线程本地随机数、延迟副作用与报错文本的有序排空、以及总开关与并行度控制<br/>
-    /// 任何需要"主线程编排 + 工作线程纯计算 + 主线程提交副作用"模式的子系统都可复用它<br/>
+    /// 任何需要主线程编排、工作线程计算、主线程提交副作用模式的子系统都可复用它<br/>
     /// 典型用法：<see cref="BeginPhase"/> → <see cref="RunBatch"/> / <see cref="RunGroups"/> →
     /// <see cref="EndPhase"/> → 读取<see cref="ActiveBuffers"/>做领域合并 → <see cref="DrainActionsAndErrors"/>
     /// </summary>
@@ -33,7 +33,7 @@ namespace InnoVault.Concurrent
         public static int MinCountForParallel = 256;
 
         /// <summary>
-        /// 是否当前正处于并行阶段。所有线程安全入口据此决定"立即执行"还是"延迟入队"<br/>
+        /// 是否当前正处于并行阶段。所有线程安全入口据此决定立即执行还是延迟入队<br/>
         /// 仅由主线程在进入/退出并行阶段时翻转
         /// </summary>
         public static volatile bool InParallelPhase;
@@ -138,7 +138,7 @@ namespace InnoVault.Concurrent
 
         /// <summary>
         /// 分组并行执行：组与组之间并行、组内串行，对每个元素调用<paramref name="body"/><br/>
-        /// 适用于"同组元素相互作用、不同组互不影响"的场景（如连通网络/岛屿）<br/>
+        /// 适用于同组元素相互作用、不同组互不影响的场景（如连通网络/岛屿）<br/>
         /// 会按组大小降序调度以平衡负载，避免大组拖尾
         /// </summary>
         public static void RunGroups<T>(List<List<T>> groups, Action<T> body) {

@@ -3,17 +3,12 @@ using System;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 把"一台<see cref="VaultStateMachine{TContext}"/>"打包成"一个<see cref="IVaultState{TContext}"/>"，<br/>
-    /// 即层次化状态机（HFSM）的基本构件，结构上与 Unity Animator 子状态机同构<br/>
-    /// 用法：在外层声明一个<see cref="SubStateMachine{TContext}"/>类型的状态，<br/>
-    /// 在<see cref="OnEnter"/>时由<see cref="_innerFactory"/>构造内层机器并设置初始内层状态；<br/>
-    /// 外层每帧<see cref="OnUpdate"/>会自动驱动内层<see cref="VaultStateMachine{TContext}.Update"/>
+    /// 将一台 <see cref="VaultStateMachine{TContext}"/> 封装为单个 <see cref="IVaultState{TContext}"/>，用于构建层次化状态机（HFSM）<br/>
+    /// 在 <see cref="OnEnter"/> 时由内部工厂创建子状态机并设置初始子状态，外层每帧 <see cref="OnUpdate"/> 会自动驱动子状态机更新
     /// </summary>
     /// <remarks>
-    /// 网络同步说明：内层状态机默认<b>不</b>独立做<c>ai[]</c>同步——多人模式下，<br/>
-    /// 通常只需要把"外层处于哪个子机"同步出去，内层的具体子状态由各端各自驱动（受同一<see cref="Blackboard"/>引导）<br/>
-    /// 如果确实需要把内层子状态也同步，可在构造时为内层注入第二个<see cref="INetStateSync{TContext}"/>，<br/>
-    /// 使用与外层不同的<c>ai[slot]</c>避免槽位冲突
+    /// 内层状态机默认不独立同步 <c>ai[]</c>：多人模式下通常只需同步外层所处的子状态机，内层子状态由各端依据同步参数自行推进；<br/>
+    /// 若需单独同步内层子状态，可在构造时为内层配置独立的 <see cref="INetStateSync{TContext}"/> 并选用与外层不同的 <c>ai[slot]</c>
     /// </remarks>
     /// <typeparam name="TContext">状态机上下文类型</typeparam>
     public class SubStateMachine<TContext> : VaultState<TContext>

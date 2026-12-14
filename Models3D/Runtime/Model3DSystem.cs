@@ -1,3 +1,4 @@
+using Microsoft.Xna.Framework;
 using Terraria;
 
 namespace InnoVault.Models3D.Runtime
@@ -8,6 +9,14 @@ namespace InnoVault.Models3D.Runtime
     /// </summary>
     internal sealed class Model3DSystem : IVaultLoader
     {
+        void IVaultLoader.LoadData() {
+            if (!Main.dedServ) {
+                Main.OnPostDraw += FinishFrame;
+            }
+        }
+
+        private static void FinishFrame(GameTime time) => Model3DRenderer.Instance?.FinishFrame();
+
         void IVaultLoader.UnLoadData() {
             //先在卸载线程清空静态订阅，避免下次加载时仍持有外部 mod 的委托引用
             Model3DRenderer.ClearAllSubscriptions();
@@ -17,10 +26,13 @@ namespace InnoVault.Models3D.Runtime
                 return;
             }
 
+            Main.OnPostDraw -= FinishFrame;
+            Model3DRenderer renderer = Model3DRenderer.Instance;
+            Model3DRenderer.ClearPersistent();
             Main.QueueMainThreadAction(() => {
-                Model3DRenderer.ClearPersistent();
-                Model3DRenderer.Instance?.DisposeEffect();
-                Model3DRenderer.Instance?.DisposeRenderTarget();
+                renderer?.FinishFrame();
+                renderer?.DisposeEffect();
+                renderer?.DisposeRenderTarget();
             });
         }
     }

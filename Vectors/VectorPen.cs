@@ -130,7 +130,7 @@ namespace InnoVault.Vectors
 
         /// <summary>
         /// 亮色细线的辉光：由外到内叠 <paramref name="layers"/> 层，宽度逐层加宽 <paramref name="spread"/>（最外层）、透明度按 <paramref name="falloff"/> 的幂衰减，最后画本体
-        /// <br/>只适用于亮色描边冒充发光；白像素不能羽化，用它给暗色大面板做软阴影会得到阶梯状黑框，那种需求走着色器
+        /// <br/>只适用于亮色描边模拟发光；白像素不能羽化，用它给暗色大面板做软阴影会得到阶梯状黑框，那种需求走着色器
         /// </summary>
         public static void GlowStroke(SpriteBatch sb, VectorPath path, StrokeStyle style, in VectorTransform transform, int layers = 3, float spread = 3.5f, float falloff = 0.45f) {
             if (style == null) {

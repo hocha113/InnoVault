@@ -35,10 +35,10 @@ namespace InnoVault.Scenarios
         Vetoed,
         /// <summary>当前端没有安装换舞台的平台后端</summary>
         StageBackendUnavailable,
-        /// <summary>平台后端此刻不能开始换舞台（例如玩家处于死亡状态），详见 <see cref="ScenarioResult.Detail"/></summary>
+        /// <summary>平台后端当前无法开始换舞台（例如前一次切换尚未结束或正处于主菜单），详见 <see cref="ScenarioResult.Detail"/></summary>
         NotReady,
         /// <summary>
-        /// 多人模式下客户端发来的请求被服务器的裁决钩子拒绝（<see cref="VaultScenario.AuthorizeRequest"/> 或
+        /// 多人模式下客户端请求被服务器授权钩子拒绝（<see cref="VaultScenario.AuthorizeRequest"/> 或
         /// <see cref="GlobalScenario.AuthorizeRequest"/>）
         /// </summary>
         Unauthorized,
@@ -56,22 +56,22 @@ namespace InnoVault.Scenarios
             Pending = pending;
         }
 
-        /// <summary>拒绝原因；请求被接受或仍在等待裁决时为 <see cref="ScenarioRejectReason.None"/></summary>
+        /// <summary>拒绝原因；请求被接受或仍在等待服务器回复时为 <see cref="ScenarioRejectReason.None"/></summary>
         public ScenarioRejectReason Reason { get; }
 
-        /// <summary>请求涉及的场景实例：激活时是新实例，停用时是被停用的实例；被拒绝或仍在等待裁决时为空</summary>
+        /// <summary>请求涉及的场景实例：激活时为新实例，停用时为被停用的实例；被拒绝或仍在等待服务器回复时为空</summary>
         public VaultScenario Instance { get; }
 
-        /// <summary>给开发者看的补充说明，用于日志，不面向玩家</summary>
+        /// <summary>面向日志的补充诊断说明</summary>
         public string Detail { get; }
 
         /// <summary>
-        /// 请求已经发往服务器、尚未裁决，只在多人客户端上出现。服务器接受后场景会像其他客户端一样被激活、停用或开始换舞台，
-        /// 拒绝时触发 <see cref="ScenarioDirector.RequestRejected"/>
+        /// 请求已发往服务器、等待服务器响应，仅在多人客户端上为真。服务器接受后客户端会随同步激活、停用或开始换舞台，
+        /// 被拒绝时触发 <see cref="ScenarioDirector.RequestRejected"/>
         /// </summary>
         public bool Pending { get; }
 
-        /// <summary>请求是否已经被接受并执行；仍在等待服务器裁决时为假</summary>
+        /// <summary>请求是否已被接受并执行；仍在等待服务器响应时为假</summary>
         public bool Accepted => Reason == ScenarioRejectReason.None && !Pending;
 
         internal static ScenarioResult Accept(VaultScenario instance) => new(ScenarioRejectReason.None, instance, null);

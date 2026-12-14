@@ -7,17 +7,17 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 次级运动跟随：每根骨的近端用一个阻尼弹簧追自己的「应在位置」（关键帧 / 静息传播给出的位置 + 风 + 湍流），
-    /// 于是被关键帧来回拖动的点有惯性、拐弯时略甩过头再回落，宿主整体挪动时它落在后面，阵风一来先被吹偏、回弹几下再稳住
-    /// <br/>典型用途：木偶网格件的发梢 / 衣角 / 飘带控制点（零长骨），也可挂在任何关键帧驱动的末端骨上；只改骨的位置，不改朝向与长度
-    /// <br/>骨骼：<c>[骨1 … 骨n]</c>，各自独立。参数（数组按骨广播，单值即全体）：
-    /// <c>frequency</c> 1.4（Hz，弹簧固有频率，越低越软越拖）、<c>damping</c> 0.35（阻尼比，1 = 临界不过冲）、
-    /// <c>windWeight</c> 1（这根骨吃风的比例）、<c>turbulence</c> 0（湍流幅度，像素，Scale 1）、<c>turbulenceFreq</c> 0.35（Hz）、
-    /// <c>turbulenceY</c> 0.5（纵向湍流相对横向的比例）、<c>maxLag</c> 0（偏离应在位置的上限，像素，0 = 不限）、
-    /// <c>space</c> "world"（"parent"：弹簧活在父骨局部系里，父骨的挪动直接带走、只有局部动画有惯性）
-    /// <br/>风：运行时 <see cref="Wind"/>（世界像素，权重 1 的骨被推开的距离，乘 Scale）× <see cref="WindGain"/>；
-    /// 通道属性 <c>wind</c>（矢量）/ <c>windGain</c> / <c>turbulenceGain</c>。湍流是三路不可公度的正弦叠加，相位来自实例种子与骨序号，各端一致
-    /// <br/>时间：属次级运动（<see cref="IsSecondary"/>），步长取实例的次级步长；步长 ≤ 0 时定格
+    /// 次级运动跟随：每根骨骼的近端通过阻尼弹簧追随其目标位置（关键帧或静息传播结果叠加风力与湍流），
+    /// 使局部动画、整体位移与风场变化自然呈现惯性滞后与余摆
+    /// <br/>典型用途：蒙皮网格件的发梢、衣角或飘带控制点（零长骨），也可用于关键帧驱动的末端骨骼；仅修改骨骼位置，不修改朝向与长度
+    /// <br/>骨骼：<c>[骨1 … 骨n]</c>，各自独立。参数（数组按骨广播，单值作用于全体）：
+    /// <c>frequency</c> 1.4（Hz，弹簧固有频率，越低越柔和滞后）、<c>damping</c> 0.35（阻尼比，1 为临界阻尼不过冲）、
+    /// <c>windWeight</c> 1（该骨受风力影响的比例）、<c>turbulence</c> 0（湍流幅度，像素，Scale 1）、<c>turbulenceFreq</c> 0.35（Hz）、
+    /// <c>turbulenceY</c> 0.5（纵向湍流相对横向的比例）、<c>maxLag</c> 0（偏离目标位置的上限，像素，0 表示不限）、
+    /// <c>space</c> "world"（设为 "parent" 时弹簧在父骨局部系中求解，父骨整体平移直接带动，仅对局部动画产生惯性）
+    /// <br/>风场：运行时 <see cref="Wind"/>（世界像素，权重 1 的骨骼偏移距离，乘 Scale）× <see cref="WindGain"/>；
+    /// 通道属性 <c>wind</c>（矢量）/ <c>windGain</c> / <c>turbulenceGain</c>。湍流由三路非公度正弦叠加生成，相位来自实例种子与骨序号，各端一致
+    /// <br/>时间：属次级运动（<see cref="IsSecondary"/>），使用实例次级步长；步长 ≤ 0 时定格
     /// </summary>
     public sealed class SpringFollowSolver : Rig2DSolver
     {
@@ -52,7 +52,7 @@ namespace InnoVault.Rigs2D.Solvers
         public override bool IsSecondary => true;
 
         /// <summary>
-        /// 第 i 根骨本帧的应在位置（世界，含风与湍流）
+        /// 第 i 根骨本帧的目标位置（世界坐标，含风与湍流）
         /// </summary>
         public Vector2 Goal(int i) => (uint)i < (uint)goal.Length ? ToWorld(i, goal[i]) : Vector2.Zero;
 
@@ -149,7 +149,7 @@ namespace InnoVault.Rigs2D.Solvers
                 float len = d.Length();
                 if (len > lim) {
                     x = g + d * (lim / len);
-                    //撞到上限的那一分量速度清掉，免得贴着边界抖
+                    //清除指向外侧的速度分量，避免贴近上限时抖动
                     Vector2 n = d / len;
                     float outward = Vector2.Dot(v, n);
                     if (outward > 0f) {
@@ -161,7 +161,7 @@ namespace InnoVault.Rigs2D.Solvers
             vel[i] = v;
         }
 
-        //应在位置：静息传播位置（含关键帧覆写）+ 风 + 湍流；父空间时换到父骨局部系（Scale 1）
+        //目标位置：静息传播位置（含关键帧覆写）叠加风与湍流；父空间模式下换算到父骨局部系（Scale 1）
         private Vector2 ComputeGoal(int i) {
             Vector2 world = RestPosition(i);
             float scale = Scale;

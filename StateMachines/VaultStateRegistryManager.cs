@@ -4,11 +4,9 @@ using System.Collections.Generic;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// "注册表的注册表"：托管所有<see cref="VaultStateRegistry{TContext}"/>的清理委托<br/>
-    /// 由于 C# 的泛型静态无法被外部枚举（每个 <c>TContext</c> 是独立类型），<br/>
-    /// 必须由各<see cref="VaultStateRegistry{TContext}"/>在首次注册时把<c>Clear()</c>登记进来，<br/>
-    /// 卸载阶段（<see cref="VaultStateMachineLoader"/>的<c>UnLoadData</c>）才能"一次性清空所有泛型注册表"，<br/>
-    /// 否则二次<c>Load</c>会与上次的工厂叠加导致 ID 冲突
+    /// 集中托管所有泛型 <see cref="VaultStateRegistry{TContext}"/> 的清理回调<br/>
+    /// 由于外部无法枚举已关闭的泛型静态类，各 <see cref="VaultStateRegistry{TContext}"/> 在首次注册时将自身的 <c>Clear()</c> 登记到此处，<br/>
+    /// 以便 <see cref="VaultStateMachineLoader"/> 在卸载阶段统一清空，防止重新加载时出现 ID 冲突
     /// </summary>
     internal static class VaultStateRegistryManager
     {

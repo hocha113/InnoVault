@@ -218,7 +218,7 @@ namespace InnoVault.GameContent
             //真实进度由 VaultLoadingProgress 统一计算，UI 只负责展示
             float target = VaultLoadingProgress.Overall * 100f;
 
-            //等待世界数据时，让进度条朝等待阶段上限缓慢“蠕动”，纯展示效果，不写入任何领域状态
+            //等待世界数据时让进度条缓慢向等待阶段上限推进，仅作展示，不修改加载状态
             float waitingCeiling = VaultLoadingProgress.LocalWaitingWorldDataEnd * 100f;
             if (!VaultLoadingProgress.WorldDataLoaded && percentage < waitingCeiling) {
                 percentage = MathHelper.Lerp(percentage, waitingCeiling, 0.01f);

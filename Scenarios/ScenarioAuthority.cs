@@ -14,11 +14,11 @@ namespace InnoVault.Scenarios
     }
 
     /// <summary>
-    /// 多人模式下一个客户端发给服务器的场景请求。服务器在执行之前把它交给 <see cref="VaultScenario.AuthorizeRequest"/> 与
-    /// <see cref="GlobalScenario.AuthorizeRequest"/> 裁决<br/>
-    /// 框架的缺省是放行：任何客户端都可以发起，换舞台会带走服务器上的所有玩家。谁有权发起、要不要其他玩家同意，由消费者在裁决钩子里决定；
-    /// 需要先征求同意时，在钩子里拒绝并留下这个对象，条件满足后在服务器上调用 <see cref="ScenarioDirector.Execute"/> 照原样执行<br/>
-    /// 请求里的参数来自客户端，不可信：钩子应当自己校验 <see cref="Instance"/> 上的值与 <see cref="Requester"/> 的处境
+    /// 多人模式下客户端发往服务器的场景请求。服务器执行前会将其交给 <see cref="VaultScenario.AuthorizeRequest"/> 与
+    /// <see cref="GlobalScenario.AuthorizeRequest"/> 进行权限校验<br/>
+    /// 框架默认放行所有客户端请求，且换舞台会带走服务器上的全部玩家。发起权限或多人投票逻辑可在授权钩子中实现：
+    /// 若需延迟确认，可在钩子中拒绝并暂存该请求对象，待条件满足后在服务器调用 <see cref="ScenarioDirector.Execute"/> 执行<br/>
+    /// 请求参数来自客户端，不可信：授权钩子应自行校验 <see cref="Instance"/> 上的字段与 <see cref="Requester"/> 的状态
     /// </summary>
     public sealed class ScenarioRequest
     {
@@ -50,8 +50,8 @@ namespace InnoVault.Scenarios
         public VaultScenario Parent { get; }
 
         /// <summary>
-        /// 换舞台请求里是当前的舞台场景实例，即请求被执行时将被离开的那一个；其余请求里为空。
-        /// 它的 <see cref="VaultScenario.AuthorizeRequest"/> 也会被问到：要不要放人走，由被离开的舞台自己说了算
+        /// 换舞台请求中表示当前即将离开的舞台场景实例，其余请求为空。
+        /// 它的 <see cref="VaultScenario.AuthorizeRequest"/> 同样会被调用，用于决定是否允许离开当前舞台
         /// </summary>
         public VaultScenario From { get; }
 

@@ -75,14 +75,14 @@ namespace InnoVault.Scenarios
                 return "the world in memory was loaded by another mod's own code, not through WorldFile.LoadWorld";
             }
             if (Main.dedServ) {
-                //服务器没有本地玩家；玩家是否适合被带走由场景的否决钩子与裁决钩子决定
+                //服务器没有本地玩家；玩家是否允许切换由场景的否决钩子与授权钩子决定
                 return null;
             }
             if (Main.gameMenu) {
                 return "the game is on the menu";
             }
             Player player = Main.LocalPlayer;
-            //倒下期间也可以换舞台：角色照样带过去，抵达时按目的地舞台的声明复活（ScenarioStage.ReviveOnArrival）
+            //死亡期间同样允许换舞台：角色随转场迁移，抵达时按目标舞台的 ReviveOnArrival 决定是否立即复活
             if (player == null || !player.active) {
                 return "the local player is not active";
             }
@@ -480,7 +480,7 @@ namespace InnoVault.Scenarios
                 NetMessage.buffer[client].broadcast = false;
                 Main.player[client].active = false;
             }
-            //正在进服、已经拿到旧舞台世界信息的客户端跟不上这次切换，请它重新进服
+            //正处于进服握手且已收到旧舞台世界信息的客户端无法跟进本次切换，断开并提示其重新加入
             for (int i = 0; i < Main.maxPlayers; i++) {
                 RemoteClient remote = Netplay.Clients[i];
                 if (remote != null && remote.IsConnected() && remote.State is >= 2 and < 10) {
@@ -789,7 +789,7 @@ namespace InnoVault.Scenarios
             Main.WorldFileMetadata = FileMetadata.FromCurrentSettings(FileType.World);
             fromMemory = ScenarioTuning.DirectEntry && !stage.LoadAfterGeneration;
             if (stage.Persistence == StagePersistence.Persistent || !fromMemory) {
-                //长期保存的舞台生成后先落一次盘；声明了存盘再读盘的舞台也在这里存，随后由调用方读回
+                //持久化舞台生成后先保存一次；开启 LoadAfterGeneration 的舞台也在此保存，随后由调用方读回
                 Main.menuMode = 10;
                 Main.statusText = ScenarioText.Saving.Value;
                 WorldFile.SaveWorld(false, resetTime: true);
@@ -830,7 +830,7 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //生成期间新写入或改动过的锚点；代码里写死的锚点不持久化，随代码更新
+        //生成期间新写入或改动过的锚点；代码中静态声明的锚点不持久化，随代码更新
         private static Dictionary<string, Point> CollectGeneratedAnchors(ScenarioAnchors anchors, Dictionary<string, Point> declared) {
             Dictionary<string, Point> generated = new(StringComparer.OrdinalIgnoreCase);
             if (anchors == null) {

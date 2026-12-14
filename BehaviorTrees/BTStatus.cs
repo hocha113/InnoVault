@@ -2,7 +2,7 @@ namespace InnoVault.BehaviorTrees
 {
     /// <summary>
     /// 行为树节点 <c>Tick</c> 的返回状态<br/>
-    /// 复合节点根据子节点的返回值决定下一步：<see cref="Success"/>/<see cref="Failure"/>终止子节点的多帧执行，<see cref="Running"/>表示"下一帧继续从同一节点开始"
+    /// 复合节点根据返回值决定后续执行：<see cref="Success"/> 与 <see cref="Failure"/> 表示本轮结束，<see cref="Running"/> 表示下一帧继续执行该节点
     /// </summary>
     public enum BTStatus
     {

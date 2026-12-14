@@ -6,29 +6,29 @@ using Terraria.ModLoader;
 namespace InnoVault.Combat
 {
     /// <summary>
-    /// 由 <c>ModPlayer</c> 实现：本地玩家被 <see cref="AttackTeam.Hostile"/> 的攻击体积碰到时先问它。
-    /// 返回 <see langword="true"/> = 已由你处理（法相这类替身接管了受击），InnoVault 不再按原版结算；
-    /// 每招只问一次（同一招的后续帧不再问）
-    /// <br/>替身体型比真身大得多时，受击方通常自己用替身的胶囊去 <see cref="AttackVolumes.Query(System.ReadOnlySpan{Rigs2D.Runtime.Rig2DCapsule}, AttackTeam, List{AttackHit}, Entity)"/>，
-    /// 再在这里对真身的命中一律返回 <see langword="true"/>（替身在时真身不挨打）
+    /// 由 <c>ModPlayer</c> 实现：本地玩家与 <see cref="AttackTeam.Hostile"/> 攻击体积发生接触时优先回调。
+    /// 返回 <see langword="true"/> 表示已由实现方接管受击结算（例如替身或护盾状态），InnoVault 将跳过默认的原版伤害结算；
+    /// 同一攻击 ID 仅回调一次
+    /// <br/>若替身等代理体的受击体独立于玩家本体，实现方应自行使用代理胶囊调用 <see cref="AttackVolumes.Query(System.ReadOnlySpan{Rigs2D.Runtime.Rig2DCapsule}, AttackTeam, List{AttackHit}, Entity)"/>，
+    /// 并在此回调中对本体命中返回 <see langword="true"/> 以屏蔽本体结算
     /// </summary>
     public interface IAttackVolumeReceiver
     {
         /// <summary>
-        /// 真身 hitbox 被一个体积碰到（本地玩家、这一招第一次）
+        /// 本地玩家本体碰撞箱首次接触到该攻击体积时调用
         /// </summary>
         bool OnAttackVolume(in AttackHit hit);
     }
 
     /// <summary>
-    /// 普通玩家的缺省结算：本地玩家每帧用 hitbox 查询敌方攻击体积，每招一次，先问 <see cref="IAttackVolumeReceiver"/>，
-    /// 没人接管就走原版 <c>Player.Hurt</c>（无敌帧、闪避、减伤、联机同步都由原版处理）
+    /// 普通玩家的默认受击结算：本地玩家每帧查询敌方攻击体积，每个攻击 ID 结算一次；先回调 <see cref="IAttackVolumeReceiver"/>，
+    /// 未被接管时按原版 <c>Player.Hurt</c> 处理（无敌帧、闪避、减伤与联机同步均走原版流程）
     /// </summary>
     internal sealed class AttackVolumePlayer : ModPlayer
     {
         private readonly List<AttackHit> hits = [];
 
-        /// <summary>这名玩家的"这一招打过我了"记忆</summary>
+        /// <summary>记录该玩家已结算过的攻击 ID，防止同一招多帧重复命中</summary>
         public AttackHitMemory Memory { get; } = new();
 
         public override void OnEnterWorld() => Memory.Clear();

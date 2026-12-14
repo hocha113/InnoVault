@@ -268,7 +268,7 @@ namespace InnoVault.RenderHandles
             , Color clearColor) {
 
             //相机模式截图与他模组的手工捕获也会走到这里，只在主帧、且本帧确实捕获了画面时分发
-            //BeginCapture 已置位的帧即便被前面别的钩子换了绑定也照常分发，消费者会自行重绑 screenTarget
+            //BeginCapture 已置位的帧即便被前置钩子更换了绑定也照常分发，绘制逻辑会自行重绑 screenTarget
             bool mainFrame = RenderHandle.Instances.Count > 0 && screenTarget1 == Main.screenTarget
                 && (IsScreenCaptured || IsBound(Main.instance.GraphicsDevice, screenTarget1));
             if (!mainFrame) {
@@ -354,7 +354,7 @@ namespace InnoVault.RenderHandles
             players = PlayerRebuildLoader.FilterReadyPlayers(players);
 
             EnsureScreenSwap();
-            //轮次为 None 说明是未知调用方直接调了 DrawPlayers，此时不过滤，保持旧行为
+            //轮次为 None 说明是外部直接调用了 DrawPlayers，此时不过滤，全部响应
             PlayerDrawPass pass = CurrentPlayerDrawPass;
             DrawBatch(StageDrawBeforePlayers, false, pass
                 , static render => render.DrawBeforePlayers(Main.spriteBatch, Main.instance.GraphicsDevice, ScreenSwap));
@@ -499,7 +499,7 @@ namespace InnoVault.RenderHandles
             return skyStageInstances;
         }
 
-        //按 Weight 顺序把一片深度切片分发给重写了 DrawSky 的实例，错误隔离与其余阶段同一口径
+        //按 Weight 顺序将一片深度切片分发给重写了 DrawSky 的实例，错误隔离规则与其他绘制阶段一致
         private static void DispatchSky(SpriteBatch spriteBatch, float minDepth, float maxDepth) {
             List<RenderHandle> instances = GetSkyStageInstances();
             if (instances.Count == 0) {
@@ -528,7 +528,7 @@ namespace InnoVault.RenderHandles
                     }
                     render.DrawSky(spriteBatch, in slice);
 
-                    //本阶段的契约是返回时批次与进入时一致。没还原就交还给原版的话，下一层背景一画就会抛异常，在这里拦下来记到这个实例头上
+                    //本阶段要求返回时保持进入时的批次状态，未还原时在此拦截并归因到当前实例，避免影响后续原版背景绘制
                     if (SpriteBatchState.Available && slice.EntryBegun && !spriteBatch.IsBegun()) {
                         throw new InvalidOperationException("DrawSky returned with the SpriteBatch ended, call SkySlice.RestoreBatch before returning");
                     }
@@ -539,7 +539,7 @@ namespace InnoVault.RenderHandles
             }
         }
 
-        //实例抛异常后把设备拉回天空阶段的契约：RT 绑定还原到进入这一片时的状态，批次按进入时的快照重开
+        //实例抛出异常后恢复天空阶段的设备状态：RT 绑定还原到进入本片时的状态，批次按进入时的快照重开
         //bindings 为空说明异常出在构造切片之前（Active 本身抛了），设备状态没有被动过
         private static void RecoverSkyState(GraphicsDevice graphicsDevice, RenderTargetBinding[] bindings, SpriteBatch spriteBatch, in SkySlice slice) {
             if (bindings == null) {
@@ -560,7 +560,7 @@ namespace InnoVault.RenderHandles
         /// 按 Weight 顺序把一个阶段分发给所有实例，跳过 <see cref="RenderHandle.Active"/> 为假或处于错误冷却中的实例
         /// </summary>
         /// <param name="stage">阶段名，仅用于日志</param>
-        /// <param name="activeOnExit">该阶段契约要求返回时 SpriteBatch 是否处于活跃状态，异常后据此修复</param>
+        /// <param name="activeOnExit">该阶段要求返回时 SpriteBatch 是否处于活跃状态，异常后据此修复</param>
         /// <param name="drawAction">对单个实例的调用</param>
         internal static void DrawBatch(string stage, bool activeOnExit, Action<RenderHandle> drawAction)
             => DrawBatch(stage, activeOnExit, PlayerDrawPass.None, drawAction);
@@ -585,7 +585,7 @@ namespace InnoVault.RenderHandles
                 }
 
                 try {
-                    //Active 与 PlayerDrawPasses 是消费者代码，放进 try 里，抛了也只影响这一实例
+                    //Active 与 PlayerDrawPasses 属于外部实现代码，放入 try 块中避免单个异常影响其余实例
                     if (!render.Active) {
                         continue;
                     }
@@ -612,7 +612,7 @@ namespace InnoVault.RenderHandles
             VaultUtils.Text(message, Color.Red);
         }
 
-        //实例抛异常后把设备拉回阶段契约：RT 绑定还原到进入阶段时的状态，SpriteBatch 按契约补 End 或 Begin
+        //实例抛出异常后恢复阶段所需的设备状态：将 RT 绑定还原到进入时的状态，并按要求补做 End 或 Begin
         //否则错绑遗留会让后续所有绘制落进交换缓冲（整屏消失、闪烁），SpriteBatch 状态错乱会让原版下一次 Begin/End 连锁抛出
         private static void RecoverDeviceState(GraphicsDevice graphicsDevice, RenderTargetBinding[] bindings, bool activeOnExit) {
             try {
@@ -697,7 +697,7 @@ namespace InnoVault.RenderHandles
         }
 
         /// <summary>
-        /// 一步完成“拷屏 → 设参 → 着色回写”的全屏后处理：<see cref="Main.screenTarget"/> 拷进 <paramref name="scratch"/>，
+        /// 一步完成拷屏、设参与着色回写的全屏后处理：<see cref="Main.screenTarget"/> 拷进 <paramref name="scratch"/>，
         /// 调用 <paramref name="configure"/> 给 <paramref name="effect"/> 设参，再把 <paramref name="scratch"/> 经
         /// <paramref name="effect"/> 回写主屏；全程 try/finally 还原进入时的 RT 绑定，中途抛异常也不会把设备留在交换缓冲上<br/>
         /// 要求本帧主画面已捕获（<see cref="IsScreenCaptured"/>），否则返回 <see langword="false"/>，调用方可走低质量回退；
@@ -727,7 +727,7 @@ namespace InnoVault.RenderHandles
         }
 
         /// <summary>
-        /// 进入一段“画进自有 RT”的作用域：绑定 <paramref name="target"/>（可选先清成 <paramref name="clearColor"/>），
+        /// 进入向自有 RT 绘制的作用域：绑定 <paramref name="target"/>（可选先清成 <paramref name="clearColor"/>），
         /// <c>using</c> 结束时还原原绑定并把主画面铺回，规避 <see cref="Main.screenTarget"/> 重绑即丢内容的黑屏陷阱<br/>
         /// 进入与离开时 SpriteBatch 都须为非活跃状态；不要把 <see cref="ScreenSwap"/> 当作目标传入
         /// </summary>

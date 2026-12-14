@@ -53,15 +53,14 @@ namespace InnoVault.Scenarios
         public string Anchor { get; }
 
         /// <summary>
-        /// 转场数据包。换舞台时，离开的一方在 OnDeactivate 里写，进入的一方在 OnActivate 里读；
-        /// 其他种类的转场里它只是本次转场参与者之间共享的暂存区<br/>
-        /// 多人模式下以裁决端的内容为准：服务器写下的键随抵达快照发给每个跟过来的客户端，客户端上新舞台场景激活时读到的同名键就是服务器的值，
-        /// 客户端自己写的其余键保留（下发的内容合计不超过 60000 字节，超出时整个不发并记错）。
-        /// 以 <c>InnoVault:</c> 开头的键由框架自己使用，只在裁决端有效，不下发
+        /// 转场数据包。换舞台时离开方在 OnDeactivate 中写入、进入方在 OnActivate 中读取；其余转场中作为本次参与者共享的临时数据容器<br/>
+        /// 多人模式下以服务端写入的内容为准：服务器写下的键会随抵达快照发给跟进的客户端，客户端激活新舞台场景时同名键采用服务器值，
+        /// 客户端本地写入的其余键保留（下发数据上限 60000 字节，超出时不发送并记录错误）。
+        /// 以 <c>InnoVault:</c> 开头的键为框架内部保留，仅在权威端有效，不下发
         /// </summary>
         public TagCompound Payload { get; } = [];
 
-        //把数据包内容抄到另一个转场上（转场对象中途被替换时用），目标上已有的同名键保留
+        //将数据包内容复制到另一个转场对象（转场中途改道时使用），目标已有的同名键保留
         internal void CopyPayloadTo(ScenarioTransition other) {
             if (other == null || ReferenceEquals(other, this)) {
                 return;

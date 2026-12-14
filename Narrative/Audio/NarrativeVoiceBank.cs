@@ -7,7 +7,7 @@ namespace InnoVault.Narrative.Audio
     /// <summary>
     /// 场景台词配音库：按约定路径生成 <see cref="SoundStyle"/>，供 <see cref="Composition.NarrativeComposer"/> 显式绑定<br/>
     /// 默认约定：<c>{mod}/{root}/L1.ogg</c>、<c>L2.ogg</c>…（无扩展名写入 SoundStyle 路径）<br/>
-    /// 不按节点下标自动灌轨——条件图 / 插入 Wait 会打乱序号，绑轨须在 <c>Build</c> 里写明
+    /// 不按节点下标自动绑定配音（条件分支或插入 Wait 会打乱序号），需要在 <c>Build</c> 中显式指定
     /// </summary>
     public sealed class NarrativeVoiceBank
     {
@@ -52,7 +52,7 @@ namespace InnoVault.Narrative.Audio
 
         /// <summary>
         /// 从资源根路径创建配音库<br/>
-        /// <paramref name="rootPath"/> 不含模组名与扩展名，例如 <c>Content/Scenarios/Himayo/Lines/FirstMetHimayo</c>
+        /// <paramref name="rootPath"/> 不含模组名与扩展名，例如 <c>Assets/Audio/Narrative/Intro</c>
         /// </summary>
         /// <param name="mod">所属模组</param>
         /// <param name="rootPath">台词目录（相对模组根）</param>

@@ -84,7 +84,7 @@ namespace InnoVault.TileProcessors
         /// 是否允许智能光标(Smart Cursor)将瞄准 snap 到本 TP 附着的图格上时把 <see cref="HoverTP"/> 置为 <see langword="true"/><br/>
         /// 默认值由 <see cref="InitializePositionAndBounds"/> 调用 <see cref="ShouldSmartCursorSelectByDefault"/> 推导，
         /// 默认实现读取附着物块的 <see cref="TileID.Sets.HasOutlines"/>：
-        /// 该集合代表"原版会在该物块被瞄准时为其绘制描边"，是可交互物块通用的语义信号<br/>
+        /// 该集合表示原版会在该物块被瞄准时为其绘制描边，可用来区分交互物块<br/>
         /// 开发者可在 <see cref="SetProperty"/> 等钩子中按需覆盖此值，或重写
         /// <see cref="ShouldSmartCursorSelectByDefault"/> 自定义默认策略
         /// </summary>
@@ -166,9 +166,9 @@ namespace InnoVault.TileProcessors
 
         #region 并行更新
         /// <summary>
-        /// 本TP实体的并行更新策略，默认<see cref="ParallelExecutionKind.Serial"/>（与历史行为逐字节一致）<br/>
+        /// 本TP实体的并行更新策略，默认<see cref="ParallelExecutionKind.Serial"/>（主线程串行更新）<br/>
         /// 重写为<see cref="ParallelExecutionKind.Independent"/>或<see cref="ParallelExecutionKind.Grouped"/>以加入多线程更新<br/>
-        /// 一旦opt-in，<see cref="Update"/>内的副作用（生成物/发包/随机数/击杀）必须改走
+        /// 启用并行后，<see cref="Update"/>内的副作用（生成物/发包/随机数/击杀）必须改走
         /// <see cref="DeferSpawnItem"/>、<see cref="DeferSpawnProjectile"/>、<see cref="DeferNetSend"/>、
         /// <see cref="Rand"/>、<see cref="RequestKill"/>等线程安全入口
         /// </summary>
@@ -192,7 +192,7 @@ namespace InnoVault.TileProcessors
         /// <summary>
         /// 线程安全的随机数源：并行阶段返回当前线程本地的随机数发生器，串行阶段回退到<see cref="Main.rand"/><br/>
         /// 并行更新中务必使用它而非直接使用<see cref="Main.rand"/>（后者非线程安全）<br/>
-        /// 注意：并行阶段返回的线程本地随机源序列不可复现、且与线程分配相关，<b>不保证客户端/服务端一致</b>，仅可用于纯视觉/局部效果；
+        /// 注意：并行阶段返回的线程本地随机源序列不可复现、且与线程分配相关，不保证客户端/服务端一致，仅可用于纯视觉/局部效果；
         /// 任何需要跨端一致的随机必须由服务器决定后广播
         /// </summary>
         protected UnifiedRandom Rand => TileProcessorParallel.CurrentRand ?? Main.rand;
@@ -447,8 +447,8 @@ namespace InnoVault.TileProcessors
         /// <summary>
         /// 计算 <see cref="CanSmartCursorSelect"/> 的默认值<br/>
         /// 默认实现读取附着物块的 <see cref="TileID.Sets.HasOutlines"/>：
-        /// 该集合在原版中代表"被瞄准时会绘制描边"，门、椅子、容器等右键可交互物块通常都会置为
-        /// <see langword="true"/>，作为"是否值得让智能光标接管"的默认依据已经足够准确<br/>
+        /// 该集合在原版中表示被瞄准时会绘制描边，门、椅子、容器等右键可交互物块通常都会置为
+        /// <see langword="true"/>，可直接作为智能光标接管的默认依据<br/>
         /// 派生类可重写此方法以提供自定义的默认策略，运行时也可在
         /// <see cref="SetProperty"/> 中直接覆写 <see cref="CanSmartCursorSelect"/>
         /// </summary>

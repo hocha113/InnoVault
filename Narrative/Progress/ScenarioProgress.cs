@@ -1,8 +1,7 @@
 namespace InnoVault.Narrative.Progress
 {
     /// <summary>
-    /// 场景进度状态。关键点是把"触发"与"完成"分成不同阶段，<br/>
-    /// 避免旧实现中"场景刚启动（甚至只是入队）就写完成标记"导致的剧情 / 奖励被永久跳过
+    /// 场景进度状态，将触发与完成区分为独立阶段，避免仅触发或入队就提前标记完成
     /// </summary>
     public enum ScenarioProgress
     {

@@ -154,7 +154,7 @@ namespace InnoVault
         private static void Probe() {
             probed = true;
             if (Terraria.Main.dedServ || Terraria.Main.spriteBatch == null) {
-                //服务器没有 SpriteBatch；保持可用标记，真正调用时再兜底
+                //服务器没有 SpriteBatch；保持可用标记，实际调用时再检查
                 return;
             }
             try {

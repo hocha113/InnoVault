@@ -16,9 +16,9 @@ namespace InnoVault.Scenarios
         Anchor,
         /// <summary>
         /// 离开场景舞台，返回主世界，落在 <see cref="ScenarioRules.RecallAnchor"/> / <see cref="ScenarioRules.RespawnAnchor"/> 指定的主世界锚点上
-        /// （为空时按这次换舞台的缺省落点）。用在复活上时，单人模式下玩家不会先在原地站起来：复活倒计时走完就直接换舞台，到了那边再复活<br/>
-        /// 多人模式下这是那个玩家发给服务器的一次换舞台请求，放行后所有玩家一起回主世界；
-        /// 一个人倒下要不要带走所有人，在被离开的那块舞台的 <see cref="VaultScenario.AuthorizeRequest"/> 里决定（请求的 <see cref="ScenarioRequest.From"/> 就是它）
+        /// （为空时按本次换舞台的默认落点）。用于复活规则时，单人模式下玩家不会先在原地复活，复活倒计时结束直接切换舞台并在目标处复活<br/>
+        /// 多人模式下这会作为该玩家发往服务器的换舞台请求，通过后全员返回主世界；
+        /// 是否允许单个玩家死亡触发全队离开，由被离开舞台的 <see cref="VaultScenario.AuthorizeRequest"/> 决定（请求的 <see cref="ScenarioRequest.From"/> 即该舞台）
         /// </summary>
         ReturnHome,
         /// <summary>

@@ -3,8 +3,7 @@ using Terraria;
 namespace InnoVault.StateMachines
 {
     /// <summary>
-    /// 上下文契约：要从中取出关联的<see cref="Projectile"/><br/>
-    /// 自定义上下文类型实现此接口即可"零配置"接入<see cref="ProjectileStateMachine{TContext}"/>
+    /// 状态机上下文接口，提供关联的 <see cref="Projectile"/> 实例，供 <see cref="ProjectileStateMachine{TContext}"/> 自动接入同步
     /// </summary>
     public interface IProjectileStateContext
     {
@@ -15,9 +14,8 @@ namespace InnoVault.StateMachines
     }
 
     /// <summary>
-    /// 面向 Projectile 的<see cref="VaultStateMachine{TContext}"/>轻量适配器<br/>
-    /// 调用方应在<c>ModProjectile.AI()</c>中每帧调用一次<see cref="VaultStateMachine{TContext}.Update"/>，<br/>
-    /// 并确保<see cref="Projectile.aiStyle"/>不与所选槽位冲突
+    /// 面向 Projectile 的 <see cref="VaultStateMachine{TContext}"/> 适配器<br/>
+    /// 调用方应在 <c>ModProjectile.AI()</c> 中每帧调用一次 <see cref="VaultStateMachine{TContext}.Update"/>，并确保 <see cref="Projectile.aiStyle"/> 不与所选槽位冲突
     /// </summary>
     /// <typeparam name="TContext">实现了<see cref="IProjectileStateContext"/>的上下文类型</typeparam>
     public class ProjectileStateMachine<TContext> : VaultStateMachine<TContext> where TContext : IProjectileStateContext

@@ -12,9 +12,8 @@ using Terraria.Audio;
 namespace InnoVault.Narrative.Runtime
 {
     /// <summary>
-    /// 一次叙事播放的运行期真相。持有当前节点、播放状态、等待选择 / 等待弹窗、完成状态等，<br/>
-    /// 所有流程推进都集中在这里（单一职责的"大脑"），UI 控件只读取它并回传输入意图<br/>
-    /// 这从根本上避免了旧实现中"选择后父对话段未收尾""换肤丢状态""启动即完成"等问题
+    /// 一次叙事播放的运行期状态。持有当前节点、播放状态、等待选择、等待弹窗与完成状态，<br/>
+    /// 流程推进集中在此处理，UI 控件只读取状态并回传输入请求
     /// </summary>
     public sealed class NarrativeSession
     {
@@ -54,7 +53,7 @@ namespace InnoVault.Narrative.Runtime
         /// <summary>场景中止回调</summary>
         public Action OnAborted { get; set; }
 
-        //—— 运行期内部状态 ——
+        //运行期内部状态
         private int _currentIndex = -1;
         private float _autoTimer;
         private float _waitRemaining;
@@ -68,7 +67,7 @@ namespace InnoVault.Narrative.Runtime
         private bool _completionDeferred;
         private bool _recordedAnyEntry;
 
-        //—— UI 输入意图（由视图设置，运行时消费）——
+        //UI 输入请求（由视图设置，运行时处理）
         private bool _advanceRequested;
         private bool _skipRequested;
         private bool _skipToNextStopRequested;
@@ -126,7 +125,7 @@ namespace InnoVault.Narrative.Runtime
         /// <summary>请求补全当前行打字</summary>
         public void RequestSkipLine() => _skipRequested = true;
         /// <summary>
-        /// 请求跳到下一个停顿点。能飞过的句子会一口气跳过；若当前已挡在硬停上跳不动，
+        /// 请求跳到下一个停顿点。可跳过的句子会连续略过；若当前已停在阻断节点上无法继续跳过，
         /// 则本帧退化为与 <see cref="RequestAdvance"/> 相同的推进意图（补全 / 翻页 / 收尾）
         /// </summary>
         public void RequestSkipToNextStop() => _skipToNextStopRequested = true;
@@ -320,7 +319,7 @@ namespace InnoVault.Narrative.Runtime
         private bool IsVoicePlaying()
             => SoundEngine.TryGetActiveSound(_voiceSlot, out ActiveSound active) && active.IsPlaying;
 
-        /// <summary>Auto 是否应因配音未结束而暂缓翻页（Fast 不门闩）</summary>
+        /// <summary>自动播放是否应因配音未结束而暂缓翻页（快进模式不受此限制）</summary>
         private bool IsVoiceBlockingAutoAdvance()
             => Options.AutoMode
                 && !Options.FastMode
@@ -410,7 +409,7 @@ namespace InnoVault.Narrative.Runtime
                 return;
             }
 
-            // Skip：能跳就跳；跳不动且本帧前字已出完 → 视同普通推进（对齐单击对话框）
+            //Skip：可跳过时连续跳转；无法跳过且本帧前字已出完时，视同普通推进
             if (_skipToNextStopRequested) {
                 if (TryAdvanceSkipToNextStop()) {
                     return;
@@ -534,7 +533,7 @@ namespace InnoVault.Narrative.Runtime
                 return true;
             }
 
-            // 原语义：有 OnEnter/OnExit 即停；AllowSkipThrough 显式放行（换脸等装饰）
+            //默认存在 OnEnter/OnExit 时暂停跳过；AllowSkipThrough 为 true 时放行（如换脸等纯视觉回调）
             if (!node.AllowSkipThrough && (node.OnEnter != null || node.OnExit != null)) {
                 return true;
             }

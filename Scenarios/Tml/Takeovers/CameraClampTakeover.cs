@@ -187,7 +187,7 @@ namespace InnoVault.Scenarios
             return t * t * (3f - 2f * t);
         }
 
-        //与原版同式：可视范围按视图缩放折算并扣掉视图平移；某个方向上可视范围大于区域时居中
+        //与原版公式一致：可视范围按视图缩放折算并扣掉视图平移；某个方向上可视范围大于区域时居中
         private static void ClampTo(Vector4 rect) {
             Vector2 translation = Main.GameViewMatrix.Translation;
             Vector2 view = ViewSize();

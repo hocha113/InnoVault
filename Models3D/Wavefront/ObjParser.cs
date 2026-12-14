@@ -89,7 +89,7 @@ namespace InnoVault.Models3D.Wavefront
                     case "o":
                     case "g":
                     case "s":
-                        //第一版忽略对象/分组/平滑组
+                        //当前忽略对象、分组与平滑组
                         break;
                     default:
                         //未知指令：仅在第一次出现时记录，避免诊断爆炸
@@ -165,7 +165,7 @@ namespace InnoVault.Models3D.Wavefront
         }
 
         /// <summary>
-        /// 解析 OBJ 中的索引数字：1 基；负数代表"从末尾倒数"
+        /// 解析 OBJ 中的索引数字：1 基；负数表示从末尾倒数
         /// </summary>
         private static bool TryParseFaceIndex(string raw, int currentCount, out int zeroBased) {
             zeroBased = -1;

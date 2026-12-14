@@ -125,20 +125,15 @@ namespace InnoVault.BehaviorTrees
         /// <summary>所有子节点都 Success 才整体 Success；任一 Failure 立即 Failure</summary>
         AllSuccess,
         /// <summary>
-        /// 至少一个 Success 即可：等到本帧所有子节点都已 settle (非 Running)，<br/>
-        /// 只要其中至少有一个 Success 就整体 Success（允许部分子节点 Failure）；<br/>
-        /// 当本帧所有子节点都 Failure 时整体 Failure<br/>
-        /// 与<see cref="AnySuccess"/>的区别：本策略<b>不会</b>在第一个成功就立即返回，会等其它子节点结束<br/>
-        /// 与<see cref="AllSuccess"/>的区别：允许部分子节点失败，只要至少一个成功
+        /// 等待本帧所有子节点均结束（非 Running），只要其中至少一个 Success 即返回 Success，全部 Failure 时返回 Failure<br/>
+        /// 与 <see cref="AnySuccess"/> 的区别在于会等待其余子节点完成；与 <see cref="AllSuccess"/> 的区别在于允许部分子节点失败
         /// </summary>
         RequireOne,
     }
 
     /// <summary>
-    /// 并行节点：每帧 tick <b>所有</b>子节点，根据<see cref="Policy"/>决定整体返回值<br/>
-    /// 注意"并行"指逻辑上的并列评估，<b>不是</b>多线程<br/>
-    /// 节点返回 Success/Failure 时，仍处于 Running 的兄弟节点会被自动<see cref="BTNode{TContext}.Reset"/>，<br/>
-    /// 以避免下一次进入 Parallel 时挂着上一次的脏计时 / 内部进度
+    /// 并行节点：每帧依次 tick 所有子节点（逻辑并列评估，非多线程），按 <see cref="Policy"/> 决定整体结果<br/>
+    /// 节点返回 Success 或 Failure 时，仍处于 Running 的子节点会自动调用 <see cref="BTNode{TContext}.Reset"/>
     /// </summary>
     public sealed class Parallel<TContext> : BTComposite<TContext>
     {
@@ -228,9 +223,8 @@ namespace InnoVault.BehaviorTrees
     }
 
     /// <summary>
-    /// 随机选择节点：基于权重随机选取一个子节点 tick，其结果即为本节点结果<br/>
-    /// 选中过程使用构造时传入的<see cref="Random"/>实例，多人模式下应当传入"由服务端同步的种子"构造的<see cref="Random"/>，<br/>
-    /// 否则各客户端可能选到不同分支并行为不一致——大多数情况建议把权重选择移到<see cref="WeightedRandomPicker{T}"/>外 + FSM 模式做
+    /// 随机选择节点：按权重随机选取一个子节点执行，并返回该子节点的结果<br/>
+    /// 多人模式下应传入使用服务端同步种子构造的 <see cref="Random"/>，以免各端选到不同分支；复杂场景建议配合 <see cref="WeightedRandomPicker{T}"/> 与状态机使用
     /// </summary>
     public sealed class RandomSelector<TContext> : BTComposite<TContext>
     {
@@ -238,15 +232,13 @@ namespace InnoVault.BehaviorTrees
         private readonly Random _rng;
         private int _selectedIndex = -1;
 
-        /// <summary>构造一个权重随机选择器；<paramref name="rng"/>为<see langword="null"/>时使用一个非种子化的本地实例</summary>
+        /// <summary>构造一个权重随机选择器；<paramref name="rng"/> 为 <see langword="null"/> 时使用默认构造的本地随机实例</summary>
         public RandomSelector(Random rng = null) {
             _rng = rng ?? new Random();
         }
 
         /// <summary>
-        /// 不允许直接调用<see cref="BTComposite{TContext}.Add"/>——本节点必须通过<see cref="AddWeighted"/>同时提供权重，<br/>
-        /// 否则<c>_children</c>与<c>_weights</c>会失去同步，造成索引越界或权重总和错误<br/>
-        /// 该方法被特意保留为静态绑定的"运行时拦截"：无论是<c>new RandomSelector().Add(...)</c>还是反射，都会抛异常
+        /// 禁止直接调用无权重的 <see cref="BTComposite{TContext}.Add"/>，请使用 <see cref="AddWeighted"/> 以保持子节点列表与权重列表同步
         /// </summary>
         public new BTComposite<TContext> Add(BTNode<TContext> child)
             => throw new InvalidOperationException(

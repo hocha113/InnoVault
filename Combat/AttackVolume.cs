@@ -9,38 +9,38 @@ using Terraria.DataStructures;
 namespace InnoVault.Combat
 {
     /// <summary>
-    /// 攻击体积打谁
+    /// 攻击体积的生效阵营
     /// </summary>
     [Flags]
     public enum AttackTeam
     {
-        /// <summary>谁也不打（暂存）</summary>
+        /// <summary>无目标（暂存）</summary>
         None = 0,
-        /// <summary>打玩家（敌方的攻击）</summary>
+        /// <summary>敌方攻击（命中玩家）</summary>
         Hostile = 1,
-        /// <summary>打 NPC（玩家一方的攻击）</summary>
+        /// <summary>友方攻击（命中 NPC）</summary>
         Friendly = 2,
-        /// <summary>都打</summary>
+        /// <summary>双方阵营</summary>
         Both = Hostile | Friendly,
     }
 
     /// <summary>
-    /// 冲量怎么定方向
+    /// 冲量方向的计算方式
     /// </summary>
     public enum AttackImpulseMode
     {
         /// <summary>固定世界向量 <see cref="AttackVolume.Impulse"/></summary>
         Fixed,
-        /// <summary>从攻击者中心指向接触点，大小 <see cref="AttackVolume.ImpulseMagnitude"/>，再叠 <see cref="AttackVolume.Impulse"/>（常用来加一点上挑）</summary>
+        /// <summary>从攻击者中心指向接触点，大小为 <see cref="AttackVolume.ImpulseMagnitude"/>，再叠加 <see cref="AttackVolume.Impulse"/>（常用于附加挑空分量）</summary>
         AwayFromOwner,
-        /// <summary>沿接触法线（把受击方推出攻击体），大小 <see cref="AttackVolume.ImpulseMagnitude"/>，再叠 <see cref="AttackVolume.Impulse"/></summary>
+        /// <summary>沿接触法线方向（将受击方推出攻击体积），大小为 <see cref="AttackVolume.ImpulseMagnitude"/>，再叠加 <see cref="AttackVolume.Impulse"/></summary>
         AlongNormal,
-        /// <summary>沿扫掠方向（<see cref="AttackVolume.Sweep"/> 在命中点的速度方向），大小 <see cref="AttackVolume.ImpulseMagnitude"/>，再叠 <see cref="AttackVolume.Impulse"/></summary>
+        /// <summary>沿扫掠速度方向（<see cref="AttackVolume.Sweep"/> 在命中点的速度方向），大小为 <see cref="AttackVolume.ImpulseMagnitude"/>，再叠加 <see cref="AttackVolume.Impulse"/></summary>
         AlongSweep,
     }
 
     /// <summary>
-    /// 常用的受击反应码（<see cref="AttackVolume.Reaction"/> 是消费方自定义的整数，这几个只是约定俗成的起点）
+    /// 常用的受击反应码（<see cref="AttackVolume.Reaction"/> 为调用方自定义整数，以下为常用约定值）
     /// </summary>
     public static class AttackReaction
     {
@@ -57,15 +57,15 @@ namespace InnoVault.Combat
     }
 
     /// <summary>
-    /// 一次命中：哪个攻击体积、打在哪、推向哪、带什么反应
+    /// 一次攻击体积命中记录，包含来源体积、接触信息、冲量与反应码
     /// </summary>
     public struct AttackHit
     {
         /// <summary>命中的攻击体积</summary>
         public AttackVolume Volume;
-        /// <summary>接触（点在两表面之间；法线从攻击体指向受击方 = 被推的方向）</summary>
+        /// <summary>接触信息（接触点位于两表面之间，法线从攻击体积指向受击方）</summary>
         public Rig2DContact Contact;
-        /// <summary>按规则解析后的冲量（世界，像素 / 帧）</summary>
+        /// <summary>按规则解析后的冲量（世界坐标，像素 / 帧）</summary>
         public Vector2 Impulse;
         /// <summary>受击方被命中的形状下标（胶囊组时为下标，矩形为 -1）</summary>
         public int VictimIndex;
@@ -80,12 +80,12 @@ namespace InnoVault.Combat
     }
 
     /// <summary>
-    /// 攻击体积：攻击方每帧公开"此刻哪里有伤害、带什么力"，受击方来查——受击判定留在受击方本机（原版 NPC 接触伤害与敌弹就是这样判的），
-    /// 伤害以外的信息（冲量、反应、顿帧、能否格挡、攻击 id）也带得过去，不再需要手搓一个短命敌弹当伤害窗
-    /// <br/>用法（攻击方，每帧在骨架步进之后）：<c>volume.Clear(); volume.AddGroup(rig, "kickFoot"); volume.AttackId = 本招 id; volume.Publish();</c>
-    /// ——窗口期内每帧都公开，窗口外不公开即可。<see cref="AttackId"/> 每招换一个（同一招多帧命中只算一次，靠受击方的 <see cref="AttackHitMemory"/>）
-    /// <br/>联机：攻击方的形状由已同步的状态在各端算出，受击方本机判定，不发包；需要服务端权威处理的反应（NPC 被踹飞）走 <see cref="HitEvents"/>
-    /// <br/>普通玩家（没有自己接管受击的）会由 InnoVault 按原版 <c>Player.Hurt</c> 结算 <see cref="AttackTeam.Hostile"/> 的体积，见 <see cref="IAttackVolumeReceiver"/>
+    /// 攻击体积：攻击方每帧发布当前的伤害区域与附加受力信息，由受击方在本机查询并结算（与原版 NPC 接触伤害和敌方弹幕的判定端一致）。
+    /// 可携带冲量、受击反应、顿帧、格挡标记与攻击 ID，无需额外生成短生命周期弹幕充当伤害窗口
+    /// <br/>用法（攻击方每帧在骨架步进之后调用）：<c>volume.Clear(); volume.AddGroup(rig, "kickFoot"); volume.AttackId = attackId; volume.Publish();</c>。
+    /// 仅在生效帧内发布；<see cref="AttackId"/> 每次出招更换，配合受击方的 <see cref="AttackHitMemory"/> 保证同一招多帧接触只结算一次
+    /// <br/>联机：各端依据已同步的状态自行计算攻击形状，受击方在本机判定，体积本身不同步；需要服务端权威处理的受击反应通过 <see cref="HitEvents"/> 发送
+    /// <br/>未自行接管受击的普通玩家，其受到的 <see cref="AttackTeam.Hostile"/> 体积由 InnoVault 按原版 <c>Player.Hurt</c> 结算，见 <see cref="IAttackVolumeReceiver"/>
     /// </summary>
     public sealed class AttackVolume
     {
@@ -94,80 +94,80 @@ namespace InnoVault.Combat
         internal bool published;
 
         /// <summary>
-        /// 建一个攻击体积
+        /// 创建一个攻击体积
         /// </summary>
         /// <param name="owner">攻击者（NPC / 弹幕 / 玩家）</param>
-        /// <param name="slot">同一攻击者的第几个体积（左拳、右脚……）</param>
+        /// <param name="slot">同一攻击者的体积槽位（用于区分多个独立部位）</param>
         public AttackVolume(Entity owner = null, int slot = 0) {
             Owner = owner;
             Slot = slot;
         }
 
-        /// <summary>攻击者（死亡原因、身份、方向都从它来）</summary>
+        /// <summary>攻击者（用于推导死亡原因、身份标识与方向）</summary>
         public Entity Owner { get; set; }
         /// <summary>同一攻击者的体积槽位</summary>
         public int Slot { get; set; }
-        /// <summary>攻击 id：每一招换一个，受击方按 (攻击者, 槽位, id) 记"这一招打过我了"</summary>
+        /// <summary>攻击 ID：每次出招更换，受击方按 (攻击者, 槽位, 攻击 ID) 避免同一招重复命中</summary>
         public int AttackId { get; set; }
-        /// <summary>打谁</summary>
+        /// <summary>目标阵营</summary>
         public AttackTeam Team { get; set; } = AttackTeam.Hostile;
         /// <summary>伤害</summary>
         public int Damage { get; set; }
-        /// <summary>原版击退（普通玩家走 <c>Player.Hurt</c> 时用）</summary>
+        /// <summary>原版击退（普通玩家走 <c>Player.Hurt</c> 时使用）</summary>
         public float Knockback { get; set; } = 6f;
-        /// <summary>冲量（<see cref="AttackImpulseMode.Fixed"/> 时为全部，其余模式下叠加在方向冲量上）</summary>
+        /// <summary>冲量（<see cref="AttackImpulseMode.Fixed"/> 时为全部冲量，其余模式下叠加在方向冲量上）</summary>
         public Vector2 Impulse { get; set; }
         /// <summary>冲量方向规则</summary>
         public AttackImpulseMode ImpulseMode { get; set; } = AttackImpulseMode.Fixed;
         /// <summary>方向冲量的大小（像素 / 帧）</summary>
         public float ImpulseMagnitude { get; set; }
-        /// <summary>反应码（见 <see cref="AttackReaction"/>，消费方自定义）</summary>
+        /// <summary>反应码（见 <see cref="AttackReaction"/>，由调用方自定义）</summary>
         public int Reaction { get; set; }
         /// <summary>顿帧（帧）</summary>
         public int HitStop { get; set; }
         /// <summary>能否格挡</summary>
         public bool Blockable { get; set; } = true;
-        /// <summary>扫掠：快速挥动的刃 / 脚一帧走几十像素，给了就按帧间插值测（形状列表可以同时有）</summary>
+        /// <summary>扫掠轨迹：用于高速挥动部位的帧间连续碰撞检测（可与静态形状列表同时使用）</summary>
         public Rig2DBoneSweep Sweep { get; set; }
         /// <summary>扫掠线段的半径（世界像素）</summary>
         public float SweepRadius { get; set; } = 16f;
-        /// <summary>扫掠刃段起点（占线段长比例）</summary>
+        /// <summary>扫掠刃段起点（占线段长度比例）</summary>
         public float SweepFromFrac { get; set; }
-        /// <summary>普通玩家结算时的免疫槽（<c>ImmunityCooldownID</c>，-1 = 通用无敌帧）</summary>
+        /// <summary>普通玩家结算时的免疫槽（<c>ImmunityCooldownID</c>，-1 表示通用无敌帧）</summary>
         public int CooldownSlot { get; set; } = -1;
-        /// <summary>死亡原因（空 = 按攻击者类型自动取）</summary>
+        /// <summary>死亡原因（为空时按攻击者类型自动生成）</summary>
         public PlayerDeathReason DeathReason { get; set; }
-        /// <summary>是否允许 InnoVault 按原版 <c>Player.Hurt</c> 直接结算普通玩家（关掉则只供查询）</summary>
+        /// <summary>是否允许 InnoVault 按原版 <c>Player.Hurt</c> 直接结算普通玩家（关闭时仅供查询）</summary>
         public bool HurtsPlayers { get; set; } = true;
-        /// <summary>消费方附带的任意数据</summary>
+        /// <summary>调用方附加的自定义数据</summary>
         public object Payload { get; set; }
-        /// <summary>形状（世界胶囊）</summary>
+        /// <summary>静态形状列表（世界空间胶囊）</summary>
         public IReadOnlyList<Rig2DCapsule> Shape => shape;
-        /// <summary>本帧是否已公开</summary>
+        /// <summary>当前帧是否已发布</summary>
         public bool Published => published && AttackVolumes.IsLive(this);
 
         //==================== 形状 ====================
 
-        /// <summary>清空形状（每帧重建前）</summary>
+        /// <summary>清空形状（每帧重建前调用）</summary>
         public AttackVolume Clear() {
             shape.Clear();
             return this;
         }
 
-        /// <summary>加一个胶囊</summary>
+        /// <summary>添加一个胶囊</summary>
         public AttackVolume Add(in Rig2DCapsule capsule) {
             shape.Add(capsule);
             return this;
         }
 
-        /// <summary>加一个胶囊</summary>
+        /// <summary>添加一个胶囊</summary>
         public AttackVolume Add(Vector2 a, Vector2 b, float radius) => Add(new Rig2DCapsule(a, b, radius, shape.Count));
 
-        /// <summary>加一个圆</summary>
+        /// <summary>添加一个圆形</summary>
         public AttackVolume AddCircle(Vector2 center, float radius) => Add(Rig2DCapsule.Circle(center, radius, shape.Count));
 
         /// <summary>
-        /// 把骨架某个胶囊组本帧的世界形状加进来（画布空间骨架给 <paramref name="transform"/> 与 <paramref name="radiusScale"/>）
+        /// 将骨架指定胶囊组当前帧的世界形状加入体积（画布空间骨架需提供 <paramref name="transform"/> 与 <paramref name="radiusScale"/>）
         /// </summary>
         public AttackVolume AddGroup(Rig2DInstance rig, string group, Func<Vector2, Vector2> transform = null, float radiusScale = 1f) {
             Rig2DHit.GatherGroup(rig, group, shape, transform, radiusScale);
@@ -175,17 +175,17 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 公开到本帧（保留 <paramref name="lifeFrames"/> 个游戏帧：攻击方在 NPC 更新里公开，玩家更新在下一帧才来查）
+        /// 发布体积并保持 <paramref name="lifeFrames"/> 个游戏帧（默认 2 帧，用于覆盖 NPC 更新与玩家更新之间的帧序差）
         /// </summary>
         public void Publish(int lifeFrames = 2) => AttackVolumes.Publish(this, lifeFrames);
 
-        /// <summary>收回（窗口提前结束）</summary>
+        /// <summary>提前收回体积</summary>
         public void Retract() => AttackVolumes.Retract(this);
 
         //==================== 测试 ====================
 
         /// <summary>
-        /// 与一组受击胶囊测最深的接触（扫掠优先：它能抓到帧间穿过的命中）
+        /// 与受击胶囊组检测最深接触（优先检测扫掠轨迹以捕获帧间穿透）
         /// </summary>
         public bool Test(ReadOnlySpan<Rig2DCapsule> victim, out AttackHit hit) {
             hit = default;
@@ -203,7 +203,7 @@ namespace InnoVault.Combat
             if (shape.Count == 0) {
                 return false;
             }
-            //法线约定：从攻击体指向受击方 → 以受击方为 A
+            //法线约定为从攻击体指向受击方，因此将受击方作为 A
             if (Rig2DHit.CapsulesContact(victim, CollectionsMarshal.AsSpan(shape), out Rig2DGroupContact gc)) {
                 hit.Contact = gc.Contact;
                 hit.VictimIndex = gc.IndexA;
@@ -214,7 +214,7 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 与一个受击矩形（玩家 / 普通 NPC 的 hitbox）测接触
+        /// 与受击矩形（玩家或普通 NPC 的碰撞箱）检测接触
         /// </summary>
         public bool Test(Rectangle victim, out AttackHit hit) {
             hit = default;
@@ -233,7 +233,7 @@ namespace InnoVault.Combat
             for (int i = 0; i < shape.Count; i++) {
                 if (Rig2DHit.CapsuleRectContact(shape[i], victim, out Rig2DContact c) && c.Depth > deepest) {
                     deepest = c.Depth;
-                    //胶囊对矩形的法线是"从矩形指向胶囊"，翻成"从攻击体指向受击方"
+                    //胶囊对矩形返回的法线从矩形指向胶囊，取反以保持从攻击体指向受击方
                     hit.Contact = new Rig2DContact(c.Point, -c.Normal, c.Depth);
                     any = true;
                 }

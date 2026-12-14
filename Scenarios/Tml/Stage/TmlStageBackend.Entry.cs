@@ -34,7 +34,7 @@ namespace InnoVault.Scenarios
         private readonly record struct StageEntry(WorldFileData Data, bool FromMemory, bool SettleLiquids);
 
         public void OnStageActivated(ScenarioStage stage) {
-            //拥有世界文件的一端认得出种子；客户端的随场景状态收到
+            //拥有世界文件的一端可直接读取种子；客户端随场景状态接收
             if (stage.ResolvedSeed == 0 && Main.netMode != NetmodeID.MultiplayerClient) {
                 stage.ResolvedSeed = Main.ActiveWorldFileData?.Seed ?? 0;
             }
@@ -64,8 +64,8 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //没有地狱层的舞台生成完之后，紧贴声明高度的下面铺一行石块封底。原版物块空间的底边本身兜得住液体（Liquid.AddWater 不让最底下 5 行的液体流动），
-        //垫出来的行没有这层兜底：舞台底部敞着的水会一直漏下去。这一行在世界底边之外，玩家与镜头都到不了
+        //无地狱层舞台生成完成后，在声明高度下方铺一行石块封底。原版物块空间底边本身会限制液体流动（Liquid.AddWater 跳过最底 5 行），
+        //垫出的空行缺少这层限制，敞口液体会继续下落；该行位于 Main.bottomWorld 之外，玩家与镜头均不可达
         private static void SealUnderlay(ScenarioStage stage) {
             int row = stage.Height;
             if (row >= Main.maxTilesY) {
@@ -267,8 +267,8 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //倒下期间被带到新舞台：目的地的舞台声明了抵达即复活（缺省）时当场复活，随后由落点流程摆到位；否则留着倒计时，走完后按新舞台的复活规则复活。
-        //这一次复活是换舞台的一部分，不套用复活落点规则（否则刚到就可能又被规则送走）
+        //死亡期间被带入新舞台：若目标舞台开启 ReviveOnArrival（默认）则立即复活再放置到落点，否则保留倒计时并遵循目标舞台复活规则。
+        //此处的复活属于换舞台流程，不触发复活落点规则，避免刚抵达又被规则送走
         private static void ReviveOnArrival(Player player, ScenarioTransition transition) {
             if (player == null || !player.dead || player.ghost) {
                 return;

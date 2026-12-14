@@ -15,7 +15,7 @@ namespace InnoVault.TileProcessors
 {
     /// <summary>
     /// 负责关于TP实体的网络工作<br/>
-    /// 加入世界时的批量同步采用"会话化 + 主线程序列化 + 后台压缩切块 + 主线程分帧推送/应用"的流水线，
+    /// 加入世界时的批量同步采用会话化、主线程序列化、后台压缩切块与主线程分帧推送/应用的流水线，
     /// 以保证线程安全、抗卡顿与可恢复性
     /// </summary>
     public class TileProcessorNetWork : IVaultLoader
@@ -63,7 +63,7 @@ namespace InnoVault.TileProcessors
         public const int MaxBufferWaitingTimeMark = 900;
         /// <summary>
         /// 是否对TP实体的运行期增量同步启用 SyncVar 增量(delta)传输<br/>
-        /// 默认关闭以保持与旧版本完全一致的行为；启用后运行期同步只发送发生变化的字段，
+        /// 默认关闭（运行期仍发送全量数据）；启用后运行期同步只发送发生变化的字段，
         /// 加入世界时的全量同步不受影响。该开关必须在客户端与服务端上保持一致（通常在 Mod.Load 中统一设置）
         /// </summary>
         public static bool EnableSyncVarDeltaSync = false;
@@ -80,7 +80,7 @@ namespace InnoVault.TileProcessors
         private static bool _inboundCompressed;
         //本会话预期的数据块总数，-1 表示尚未开始
         private static int _inboundExpectedChunks = -1;
-        //已收齐的数据块是否已被移交给后台解析，一次性闸门防止重复触发
+        //已收齐的数据块是否已被移交给后台解析，防止重复触发
         private static bool _inboundCompleted;
         //本次进图的网络加载是否已彻底完成，用于丢弃完成后才迟到的旧会话头，避免重复触发整图重载
         private static bool _networkLoadFinished;
@@ -333,7 +333,7 @@ namespace InnoVault.TileProcessors
                 return;
             }
 
-            //全量模式（默认）：与旧行为完全一致
+            //全量模式（默认）
             TileProcessor tileProcessor;
             if (ByPositionGetTP(loadenName, position, out var tp)) {//使用字典查询节省性能
                 tileProcessor = tp;
@@ -366,7 +366,7 @@ namespace InnoVault.TileProcessors
         //增量模式下逐实体写入：以长度前缀封装 SendData + SyncVar 增量，便于服务端原样转发与接收隔离
         private static void WriteEntityBlobDelta(TileProcessor tp, ModPacket modPacket) {
             if (modPacket.BaseStream is not MemoryStream stream) {
-                TileProcessorInstanceDoSendData(tp, modPacket);//极端兜底，理论上ModPacket始终基于MemoryStream
+                TileProcessorInstanceDoSendData(tp, modPacket);//回退路径，正常情况下ModPacket始终基于MemoryStream
                 return;
             }
 
@@ -522,7 +522,7 @@ namespace InnoVault.TileProcessors
         /// <summary>
         /// 接收客户端的TP数据链请求<br/>
         /// 仅登记一个待处理请求，真正的序列化推送由服务端每帧的 <see cref="NetworkPump"/> 在本地TP加载完成后驱动，
-        /// 避免在网络线程上阻塞等待，也避免在后台线程序列化"活着的"世界数据
+        /// 避免在网络线程上阻塞等待，也避免在后台线程序列化运行中的世界数据
         /// </summary>
         public static void SendToClient_TPData(int whoAmI) {
             if (!VaultUtils.isServer) {
@@ -677,7 +677,7 @@ namespace InnoVault.TileProcessors
             header.Write((byte)MessageType.GetServer_MaxTPDataChunkCount);
             header.Write(t.SessionId);
             header.Write((byte)(t.Compressed ? FLAG_COMPRESSED : 0));
-            header.Write(t.Chunks.Count);//int，避免旧实现 ushort 截断溢出
+            header.Write(t.Chunks.Count);//使用 int 避免块数超过 ushort 上限
             header.Send(t.Who);
         }
 
@@ -756,7 +756,7 @@ namespace InnoVault.TileProcessors
 
             _inboundChunks[index] = data;
 
-            //有进展即重置网络计时器，使硬超时退化为"长时间无任何进展"的兜底，而非"总耗时上限"
+            //有进展即重置网络计时器，使硬超时仅在长时间无进展时触发，而不是限制总耗时
             VaultLoadingProgress.ResetChunkIdleTime();
             VaultLoadingProgress.ResetNetworkTimers();
             VaultLoadingProgress.ReportChunks(_inboundChunks.Count, _inboundExpectedChunks);
@@ -979,7 +979,7 @@ namespace InnoVault.TileProcessors
 
         /// <summary>
         /// 跳到下一个标记节点，定位成功后流位置停在该marker起始处<br/>
-        /// 仅作为帧长前缀机制之外的兜底重同步手段
+        /// 仅作为帧长前缀机制之外的后备重同步手段
         /// </summary>
         private static bool SkipToNextMarker(BinaryReader reader) {
             byte[] markerBytes = BitConverter.GetBytes(TP_START_MARKER);

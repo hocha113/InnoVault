@@ -29,12 +29,11 @@ namespace InnoVault.Scenarios.Presets
     }
 
     /// <summary>
-    /// 预设组件：世界档案随队伍走。原版把进度、图鉴、旅途能力这些记录存在世界文件里，每块舞台各一份；
-    /// 挂了它的舞台场景在有人换进来时，从刚离开的那块舞台带入 <see cref="Inherit"/> 列出的条目；从它回到主世界时，把 <see cref="WriteBack"/>
-    /// 列出的条目并回主世界。一路经过的舞台都挂着它时，这份档案就跟着队伍一直往下传<br/>
-    /// 只在裁决端（单人与服务器）携带与写入，写入早于场景自己的 OnActivate，客户端经原版的进服同步拿到结果。
-    /// 其他模组自己的世界状态不在其中，由它们经转场数据包与 <see cref="GlobalScenario"/> 携带<br/>
-    /// <see cref="InheritVanillaProgress"/> 是它只带进度的简写，两者都挂时取并集
+    /// 预设组件：跨舞台继承与回写原版世界记录。原版将进度、图鉴、旅途能力等记录在各自的世界文件中；
+    /// 挂载此组件的舞台在进入时会从离开的舞台带入 <see cref="Inherit"/> 指定的条目，返回主世界时将 <see cref="WriteBack"/> 指定的条目合并回主世界<br/>
+    /// 仅在权威端（单人与服务器）抓取与写入，写入时机早于场景自身的 OnActivate，客户端通过原版进服同步获取结果。
+    /// 其他模组的自定义世界状态可通过转场数据包与 <see cref="GlobalScenario"/> 自行携带<br/>
+    /// <see cref="InheritVanillaProgress"/> 是只带进度的简写形式，同时挂载时取并集
     /// </summary>
     public sealed class WorldLedger : ScenarioComponent
     {

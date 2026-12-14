@@ -116,19 +116,19 @@ namespace InnoVault.UIHandles
         /// <summary>
         /// 当前正在被拖拽的UI实例（由<see cref="UIHandle.UpdateDrag"/>设置/清理）<br/>
         /// 用作全局拖拽互斥锁：当此值非<see langword="null"/>时其它<see cref="UIHandle"/>不会抢占拖拽，<br/>
-        /// 也建议外部手动实现的拖拽（例如<c>HalibutUIPanel</c>那种自维护拖拽的UI）在开始拖拽时设置该值，<br/>
+        /// 外部自行实现拖拽的UI也建议在开始拖拽时设置该值，<br/>
         /// 结束时清理为<see langword="null"/>，以与基类拖拽体系协同
         /// </summary>
         public static UIHandle CurrentDragOwner { get; set; }
 
         /// <summary>
-        /// 当前帧相对 60FPS 的"帧倍数"，用于驱动帧率独立的UI动画<br/>
+        /// 当前帧相对 60FPS 的帧倍率，用于驱动帧率无关的UI动画<br/>
         /// - 60FPS 时约为 1<br/>
         /// - 144FPS 时约为 0.42<br/>
         /// - 30FPS 时约为 2<br/>
         /// 为防止极端帧率（窗口最小化/卡顿）跳变动画，会被钳制到 [0.05, 5] 范围<br/>
         /// <br/>
-        /// 实现说明：基于 <see cref="Stopwatch"/> 的真实墙钟时间测量，独立于 <see cref="Main.gameTimeCache"/><br/>
+        /// 实现说明：基于 <see cref="Stopwatch"/> 测量实际经过时间，独立于 <see cref="Main.gameTimeCache"/><br/>
         /// 这是因为 <see cref="Main.gameTimeCache"/> 反映的是 Update 流水线的固定 1/60s 步长，<br/>
         /// 而 UI 动画的实际驱动 (<see cref="UIHandle.BuiltinPreUpdate"/>) 跟随 Draw 流水线触发；<br/>
         /// 主菜单 (<see cref="LayersModeEnum.Mod_MenuLoad"/>) 等场景下 Draw 频率不一定等于 60Hz，<br/>
@@ -139,7 +139,7 @@ namespace InnoVault.UIHandles
         /// </summary>
         public static float CurrentFrameDelta => GetFrameDelta(LayersModeEnum.None);
 
-        //UI动画帧时长的真实墙钟测量状态，按 LayerMode 独立记录，避免不同绘制层互相消耗 delta
+        //UI动画帧时长的实际时间测量状态，按 LayerMode 独立记录，避免不同绘制层互相影响 delta
         private static readonly Stopwatch _frameStopwatch = Stopwatch.StartNew();
         private static readonly Dictionary<LayersModeEnum, long> _lastFrameTicksByMode = [];
 
@@ -148,7 +148,7 @@ namespace InnoVault.UIHandles
             _lastFrameTicksByMode.TryGetValue(layersMode, out long lastTicks);
             _lastFrameTicksByMode[layersMode] = now;
 
-            //首次调用返回安全默认值，避免把"从游戏启动到现在"的时长一次性吃进动画
+            //首次调用返回默认值 1，避免把游戏启动以来的总时长一次计入动画
             if (lastTicks == 0) {
                 return 1f;
             }
@@ -411,7 +411,7 @@ namespace InnoVault.UIHandles
         /// <inheritdoc/>
         public override void Load() {
             menuUITickTimer.Reset();
-            //复位UI动画墙钟测量状态，避免热重载后第一次读取吃掉一个超大时间差
+            //复位UI动画时间测量状态，避免热重载后首次读取出现过大的时间差
             _lastFrameTicksByMode.Clear();
             UIModItemType = typeof(Main).Assembly.GetTypes().First(t => t.Name == "UIModItem");
             IL_Main.DrawMenu += IL_MenuLoadDraw_Hook;

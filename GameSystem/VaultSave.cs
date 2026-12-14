@@ -117,7 +117,7 @@ namespace InnoVault.GameSystem
         }
         private static void LoadWorldInBackground() {
             VaultLoadingProgress.WorldDataLoaded = false;
-            //若存在尚未落盘的后台保存（例如世界刚生成完毕、玩家紧接着进入该世界），先等待其完成，
+            //若存在尚未写完的后台保存（例如世界刚生成完毕后立即进入），先等待其完成，
             //避免读取到缺失或写到一半的NBT文件
             WaitForPendingSave();
             DoLoadWorld();
@@ -161,8 +161,8 @@ namespace InnoVault.GameSystem
             TryDo(SaveTileProcessors, "[SaveWorld] Failed to save TileProcessor data");
         }
         //统一加载世界相关数据
-        //TP实体的NBT数据不再在此处预读进静态缓存：TileProcessorLoader 会在消费点（ReadSavedDataForLoad）
-        //通过 TryReadSavedTPData 实时读取，这里只需保证备份修复先于读取发生（LoadenWorld 握手保证了这一点）
+        //TP实体的NBT数据由 TileProcessorLoader.ReadSavedDataForLoad 通过 TryReadSavedTPData 直接读取，
+        //这里负责在此之前完成备份修复（通过 LoadenWorld 标志保证顺序）
         private static void DoLoadWorld() {
             //Worlds 子目录里的世界改用带子目录的键之后，按新键第一次进入时先把旧键的文件复制过来，下面的修复与读取都按新键
             TryDo(SaveWorld.CopyLegacyData, "[LoadWorld] Failed to copy the world data saved under the old file-name key");
@@ -186,9 +186,9 @@ namespace InnoVault.GameSystem
         //将TP数据保存进对应的NBT文件中
         private static void SaveTileProcessors() {
             //TP 加载管线进行中时不要保存，避免用不完整 / 空的运行时状态覆盖磁盘上的有效数据
-            //注意一：不能以"本会话从未完成过加载"（旧 LoadenTP）作为门控，否则世界生成结束后的那次自动存档会被拦下，
-            //导致生成期写入的TP数据（如结构间的链接）永远无法落盘，新世界首次进入时全部回退为默认值
-            //注意二：不能以"没有活跃 TP"为由跳过保存，否则当世界内 TP 全部被移除时旧文件不会更新，下次加载会复活幽灵数据
+            //注意一：不能以 LocalTPLoaded 作为门控，否则世界生成结束后的自动存档会被跳过，
+            //导致世界生成期写入的TP数据无法写入磁盘，新世界首次进入时全部回退为默认值
+            //注意二：不能在没有活跃 TP 时跳过保存，否则世界内 TP 全部被移除后旧文件不会更新，下次加载会恢复已删除的数据
             if (VaultLoadingProgress.LocalTPLoadInProgress) {
                 return;
             }
@@ -201,14 +201,14 @@ namespace InnoVault.GameSystem
             bool hasActive = TileProcessorLoader.TP_InWorld.Any(tp => tp?.Active == true);
 
             //从未有过 TP 且当前也没有时，无需创建空文件（与 SaveContent.DoSave 处理一致）；
-            //若主文件或其 .bak 已存在（说明曾经有 TP），即使现在为空也要写入以清除残留，防止下次加载复活幽灵数据
+            //若主文件或其 .bak 已存在（说明曾经有 TP），即使现在为空也要写入以清除残留，防止下次加载恢复旧数据
             if (!hasActive
                 && !File.Exists(SaveWorld.SaveTPDataPath)
                 && !File.Exists(SaveWorld.SaveTPDataPath + ".bak")) {
                 return;
             }
 
-            //existingTag 可能是 TagCache 中的活引用；后台保存任务若就地 mutate 它，主线程并发读同一对象会脏读/枚举异常
+            //existingTag 可能是 TagCache 中的共享引用；后台保存任务若直接修改它，主线程并发读取时可能出现脏读或枚举异常
             //SaveWorldData 只替换顶层 key（不改嵌套对象），故浅拷贝出新对象再写入即可隔离写入，SaveTagToFile 随后会把新对象重新入缓存
             TagCompound tpTag = [];
             if (SaveMod.TryLoadRootTag(SaveWorld.SaveTPDataPath, out var existingTag)) {

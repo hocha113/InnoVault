@@ -5,7 +5,7 @@ using Terraria;
 namespace InnoVault.Actors
 {
     /// <summary>
-    /// 可被当作"物块碰撞"处理的可移动实体基类
+    /// 可作为物块碰撞体处理的可移动实体基类
     /// <para>
     /// 它的碰撞箱 <see cref="SolidBox"/> 会被注入到 <see cref="Terraria.Collision"/> 的碰撞结算里，
     /// 使玩家 / NPC / 弹幕 / 钩爪 都能像撞物块一样与其交互（站立、阻挡、勾住）
@@ -19,7 +19,7 @@ namespace InnoVault.Actors
         /// </summary>
         public Vector2 LastPosition;
         /// <summary>
-        /// 本帧平台自身的位移量，承载玩家时会把这个量叠加给玩家，实现"被平台带着走"
+        /// 本帧平台自身的位移量，承载玩家时会把这个量叠加给玩家，使玩家随平台同步移动
         /// </summary>
         public Vector2 FrameVelocity => Position - LastPosition;
         /// <summary>
@@ -78,11 +78,11 @@ namespace InnoVault.Actors
         /// <summary>
         /// 玩家站在该实体顶面时每帧调用一次，用于把实体的运动传导给玩家
         /// <para>
-        /// 通过累加 <see cref="SolidActorCarryContext.Displacement"/> 表达"本帧把玩家额外位移多少"，
-        /// 由承载驱动器统一施加。默认实现为刚体承载：水平与竖直<b>双向</b>跟随实体本帧位移，并置
-        /// <see cref="SolidActorCarryContext.KeepGrounded"/> 为 <see langword="true"/> 把玩家锁定为接地状态
-        /// 双向竖直承载（而非只在上升时带动）可消除平台下降时玩家与顶面之间裂开的缝隙——正是该缝隙导致玩家
-        /// 被反复判定为腾空，从而出现抖动 / 扑翅
+        /// 通过累加 <see cref="SolidActorCarryContext.Displacement"/> 指定本帧给玩家附加的额外位移，
+        /// 由承载驱动器统一施加。默认实现为刚体承载：水平与竖直双向跟随实体本帧位移，并置
+        /// <see cref="SolidActorCarryContext.KeepGrounded"/> 为 <see langword="true"/> 将玩家锁定为接地状态。
+        /// 双向竖直承载（而非只在上升时带动）可消除平台下降时玩家与顶面之间出现的缝隙，避免玩家
+        /// 被反复判定为腾空而产生抖动或触发扑翅
         /// </para>
         /// <para>
         /// 重写它可实现更丰富的接触行为，例如：传送带（在 <see cref="SolidActorCarryContext.Displacement"/> 上叠加水平量）、

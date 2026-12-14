@@ -3,7 +3,7 @@
 namespace InnoVault.Narrative.History
 {
     /// <summary>
-    /// 历史条目的种类。用显式标记区分"一句被展示的台词"与"玩家做出的一次选择"，<br/>
+    /// 历史条目的种类，用于区分已展示的台词与玩家做出的选择，<br/>
     /// 便于 backlog 视图按不同样式呈现（例如选择结果右对齐 / 加前缀）
     /// </summary>
     public enum NarrativeLogKind
@@ -15,8 +15,8 @@ namespace InnoVault.Narrative.History
     }
 
     /// <summary>
-    /// 一条对话历史记录。它是<b>已发生</b>的展示快照，由 <see cref="Runtime.NarrativeSession"/> 在台词开始 / 选择解析时追加<br/>
-    /// 只保存稳定的语义 id（角色 / 表情 / 样式）与最终文本，<b>不</b>快照显示名与立绘——<br/>
+    /// 一条对话历史记录，由 <see cref="Runtime.NarrativeSession"/> 在台词开始或选择确认时追加<br/>
+    /// 只保存稳定的标识（角色、表情、样式）与最终文本，不保存显示名与立绘；<br/>
     /// 这些由视图在展示时经 <see cref="Portraits.PortraitRegistry"/> 实时解析，保持运行时层与表现层解耦
     /// </summary>
     public readonly record struct NarrativeLogEntry(

@@ -5,9 +5,8 @@ using Terraria.Audio;
 namespace InnoVault.Narrative.Composition
 {
     /// <summary>
-    /// 叙事内容构建器，是内容作者编写场景的<b>唯一推荐入口</b><br/>
-    /// 以链式调用把对话、选项、功能弹窗、命令、分支、跳转组织成一张 <see cref="NarrativeGraph"/>，<br/>
-    /// 避免旧实现中多套等价构建 API 并存、以及为分支堆叠嵌套类的问题
+    /// 叙事内容构建器，用于以链式调用编写场景内容<br/>
+    /// 将对话、选项、功能弹窗、命令、分支与跳转组织为一张 <see cref="NarrativeGraph"/>
     /// </summary>
     public sealed class NarrativeComposer
     {
@@ -48,10 +47,10 @@ namespace InnoVault.Narrative.Composition
         }
 
         /// <summary>
-        /// 其后加入的节点在存在 OnEnter/OnExit 时仍允许 Skip 飞过（换脸等装饰）<br/>
+        /// 其后加入的节点即使存在 OnEnter/OnExit，仍允许被跳过（如换脸等视觉效果）<br/>
         /// 对后续节点保持生效，直到再次调用并传入 <see langword="false"/>
         /// </summary>
-        /// <param name="allow">是否允许 Skip 飞过带回调的节点</param>
+        /// <param name="allow">是否允许跳过带回调的节点</param>
         public NarrativeComposer AllowSkipThrough(bool allow = true) {
             _allowSkipThrough = allow;
             return this;
@@ -294,7 +293,7 @@ namespace InnoVault.Narrative.Composition
 
         /// <summary>
         /// 在该句台词开始时弹出物品奖励，并展示同一说话者的对话<br/>
-        /// 等价于 <c>Popup(Reward(...), blocking); Say(...)</c>（旧 ADV <c>AddReward</c> 语义）
+        /// 等价于依次调用 <c>Popup(Reward(...), blocking)</c> 与 <c>Say(...)</c>
         /// </summary>
         /// <param name="speaker">说话角色</param>
         /// <param name="text">已本地化的台词文本</param>

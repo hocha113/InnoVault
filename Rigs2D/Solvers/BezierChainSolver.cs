@@ -7,18 +7,18 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 贝塞尔路径链：从锚（首节静息近端）到 <see cref="Target"/> 沿一条贝塞尔曲线把 N 节铺开——
-    /// 起端切线取首节静息轴向、末端切线取 <see cref="TargetDir"/>，两端的控制柄长度决定曲线离开 / 抵达时的鼓胀；
+    /// 贝塞尔路径链：从锚（首节静息近端）到 <see cref="Target"/> 沿贝塞尔曲线将 N 节展开：
+    /// 起端切线取首节静息轴向、末端切线取 <see cref="TargetDir"/>，两端的控制柄长度决定曲线离开与抵达时的曲率；
     /// 关节可按参数等分或按弧长等分，并可对曲线采样点做逐帧软跟随（拖着走的尾巴）
-    /// <br/>与 <see cref="HangChainSolver"/> 的分工：悬链是"两端受控、中间只管垂"的重力形；本求解器是"两端切线受控"的路径形，
-    /// 尾巴甩到某处、触手抵达目标时的进入角都由消费方定
-    /// <br/><b>节长不守恒</b>：各节 <c>Length</c> 写实际弦长，件用 <c>Stretch: None</c> 居中挂在关节上，或用 <c>Axis</c> 拉伸铺满
+    /// <br/>与 <see cref="HangChainSolver"/> 的分工：悬链适用于两端受控、中段自然下垂的重力形态；本求解器适用于两端切线均受控的路径形态，
+    /// 末端位置与抵达角度由调用方控制
+    /// <br/>注意节长不守恒：各节 <c>Length</c> 写入实际弦长，贴图件可使用 <c>Stretch: None</c> 居中挂在关节上，或使用 <c>Axis</c> 沿轴拉伸铺满
     /// <br/>骨骼：<c>[seg1 … segN]</c>（N 节 = N + 1 关节，关节 N 落在 Target）
     /// <br/>参数：<c>handleA</c> 120（起端控制柄长，像素，Scale 为 1）、<c>handleB</c> 0（末端控制柄长；0 或无 <see cref="TargetDir"/> 时退化为二次曲线，单控制点 = 锚 + 起切线 × handleA）、
     /// <c>spacing</c> "param"（<c>param</c> 参数等分 / <c>arc</c> 弧长等分）、<c>arcSamples</c> 32（弧长表采样数）、
     /// <c>followRate</c> 1（关节向曲线采样点的逐帧追近比例，1 = 瞬时）、
     /// <c>followSpace</c> "world"（软跟随的参照系：<c>world</c> 关节在世界系里追曲线，宿主平移会拖出整条链的滞后；
-    /// <c>anchor</c> 先把上一帧的关节随锚点平移再追，只有形状滞后、不随宿主速度拖尾——高速飞行体的尾巴用它）、
+    /// <c>anchor</c> 先将上一帧的关节随锚点平移再追近，仅保留形状滞后而不随宿主速度拖尾，适合高速移动体的尾巴）、
     /// <c>targetSolver</c> / <c>targetIndex</c>
     /// </summary>
     public sealed class BezierChainSolver : Rig2DSolver, IRig2DTargetSource
@@ -62,7 +62,7 @@ namespace InnoVault.Rigs2D.Solvers
             set => targetIndex = value;
         }
         /// <summary>
-        /// 软跟随比例覆盖（NaN 用参数）：1 关节贴死曲线，越小拖得越慢
+        /// 软跟随比例覆盖（NaN 用参数）：1 表示紧贴曲线，越小滞后越明显
         /// </summary>
         public float FollowRate { get; set; } = float.NaN;
         /// <summary>
@@ -228,7 +228,7 @@ namespace InnoVault.Rigs2D.Solvers
                 Array.Copy(curve, joints, curve.Length);
             }
             else {
-                //锚点系跟随：先让上一帧的关节跟着锚点整体平移，追近只吃形状差，宿主平移不产生拖尾
+                //锚点系跟随：先让上一帧的关节随锚点整体平移，仅对形状差异做平滑过渡，避免宿主平移产生拖尾
                 bool anchorFollow = AnchorFollow ?? paramAnchorFollow;
                 if (anchorFollow && hasLastMount) {
                     Vector2 delta = Mount - lastMount;

@@ -55,9 +55,9 @@ namespace InnoVault.GameSystem
                     return result.Value;
                 }
             }
-            //智能光标(Smart Cursor)对一些可交互物块走的内部路径不会消费 Main.mouseRightRelease，
+            //智能光标(Smart Cursor)对部分可交互物块的内部路径不会清除 Main.mouseRightRelease，
             //这会导致按住右键时每一帧都进到本 hook 里，进而把 TP.RightClick 与广播包反复触发
-            //通过 mouseRightRelease 做一层按下沿(press edge)守门：仅在按下当帧才向 TP 派发右键事件
+            //这里用 mouseRightRelease 限制仅在按下当帧才向 TP 派发右键事件
             if (Main.mouseRightRelease
                 && TileProcessorLoader.TargetTileTypes.Contains(tile.TileType)
                 && VaultUtils.SafeGetTopLeft(i, j, out var point)

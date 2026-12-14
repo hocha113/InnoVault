@@ -2,7 +2,7 @@ namespace InnoVault.UIHandles
 {
     /// <summary>
     /// 鼠标按键类型，用于<see cref="UIHandle"/>中区分不同的鼠标输入<br/>
-    /// 配合<see cref="KeyPressState"/>可以实现统一的"哪个键、何种状态"判断
+    /// 配合<see cref="KeyPressState"/>可统一判断按键及其状态
     /// </summary>
     public enum MouseButtonType
     {

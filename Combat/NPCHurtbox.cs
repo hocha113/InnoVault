@@ -25,12 +25,11 @@ namespace InnoVault.Combat
     }
 
     /// <summary>
-    /// NPC 胶囊受击盒：巨型 NPC 每帧公开自己的身体胶囊（<see cref="Publish(NPC, Rig2DInstance, string, Func{Vector2, Vector2}, float, bool)"/>），
-    /// 之后玩家的弹幕、近战挥砍、NPC 的接触伤害都按胶囊判定，不再按包围矩形——槊扫过巨人两腿之间的空气不算命中，站在巨人裆下也不挨接触伤害
-    /// <br/>弹幕：在 <c>CanBeHitByProjectile</c> 预筛（它在原版矩形碰撞之前跑，不用 IL）；自带碰撞的弹幕（激光、鞭子）用它自己的
-    /// <c>Colliding</c> 去问胶囊切出的一串小方块。近战：<c>CanCollideWithPlayerMeleeAttack</c> 拿到挥砍矩形直接测。
-    /// 接触伤害：<c>CanHitPlayer</c> 按玩家 hitbox 测
-    /// <br/>各端自己算自己公开（巨人的骨架在客户端本来就要步进）；过期（超过 2 个游戏帧没公开）即回退到原版矩形
+    /// NPC 胶囊受击盒：大型或多部位 NPC 每帧发布自身的身体胶囊（<see cref="Publish(NPC, Rig2DInstance, string, Func{Vector2, Vector2}, float, bool)"/>），
+    /// 使玩家弹幕、近战挥砍与接触伤害改按胶囊形状判定，避免大包围盒空隙处产生误判
+    /// <br/>弹幕：在 <c>CanBeHitByProjectile</c> 预筛（位于原版矩形碰撞之前，无需 IL 补丁）；自带自定义碰撞的弹幕（如激光、鞭子）使用其 <c>Colliding</c> 对胶囊采样矩形逐段测试。
+    /// 近战：在 <c>CanCollideWithPlayerMeleeAttack</c> 中直接与挥砍矩形检测。接触伤害：在 <c>CanHitPlayer</c> 中与玩家碰撞箱检测
+    /// <br/>各端各自计算并发布（客户端骨架原本就会每帧步进）；超过 2 个游戏帧未更新时自动回退到原版矩形判定
     /// </summary>
     public sealed class NPCHurtbox : GlobalNPC
     {
@@ -42,11 +41,11 @@ namespace InnoVault.Combat
         private static bool damageHitboxResolved;
 
         /// <summary>
-        /// 公开一个 NPC 本帧的受击胶囊（世界）
+        /// 发布 NPC 当前帧的世界空间受击胶囊
         /// </summary>
         /// <param name="npc">NPC</param>
         /// <param name="capsules">受击胶囊</param>
-        /// <param name="contactDamage">接触伤害是否也按胶囊判（缺省是）</param>
+        /// <param name="contactDamage">接触伤害是否同步按胶囊判定（默认开启）</param>
         public static void Publish(NPC npc, ReadOnlySpan<Rig2DCapsule> capsules, bool contactDamage = true) {
             if (npc == null || (uint)npc.whoAmI >= (uint)Main.maxNPCs) {
                 return;
@@ -58,7 +57,7 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 从骨架胶囊组公开（画布空间骨架给 <paramref name="transform"/> 与 <paramref name="radiusScale"/>）
+        /// 从骨架胶囊组发布受击盒（画布空间骨架需提供 <paramref name="transform"/> 与 <paramref name="radiusScale"/>）
         /// </summary>
         public static void Publish(NPC npc, Rig2DInstance rig, string group, Func<Vector2, Vector2> transform = null, float radiusScale = 1f, bool contactDamage = true) {
             if (npc == null || (uint)npc.whoAmI >= (uint)Main.maxNPCs) {
@@ -78,7 +77,7 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 撤掉某 NPC 的受击盒（回退到原版矩形）
+        /// 撤回指定 NPC 的胶囊受击盒（恢复为原版矩形判定）
         /// </summary>
         public static void Withdraw(NPC npc) {
             if (npc != null && (uint)npc.whoAmI < (uint)Main.maxNPCs) {
@@ -88,7 +87,7 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 取某 NPC 当前有效的受击胶囊（2 个游戏帧内公开过、类型对得上）
+        /// 获取指定 NPC 当前有效的受击胶囊（2 个游戏帧内发布且 NPC 类型一致）
         /// </summary>
         public static bool TryGet(NPC npc, out ReadOnlySpan<Rig2DCapsule> capsules) {
             capsules = default;
@@ -105,7 +104,7 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 矩形是否碰到 NPC 的身体（有受击盒按胶囊，没有按原版矩形）
+        /// 判断矩形是否与 NPC 身体相交（有有效受击盒时按胶囊判定，否则按原版矩形判定）
         /// </summary>
         public static bool Intersects(NPC npc, Rectangle rect) {
             if (TryGet(npc, out ReadOnlySpan<Rig2DCapsule> caps)) {
@@ -115,7 +114,7 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 一组攻击胶囊与某 NPC 身体的最深接触（有受击盒按胶囊对胶囊，没有按胶囊对矩形）
+        /// 计算攻击胶囊组与 NPC 身体的最深接触（有有效受击盒时按胶囊对胶囊，否则按胶囊对矩形）
         /// </summary>
         public static bool Contact(NPC npc, ReadOnlySpan<Rig2DCapsule> attack, out NPCHurtboxHit hit) {
             hit = default;
@@ -142,7 +141,7 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 一次扫掠（快速挥动的武器 / 脚）与某 NPC 身体的最早接触
+        /// 计算扫掠轨迹（高速挥动的武器或肢体）与 NPC 身体的最早接触
         /// </summary>
         public static bool Contact(NPC npc, Rig2DBoneSweep sweep, float radius, float fromFrac, out NPCHurtboxHit hit) {
             hit = default;
@@ -169,8 +168,8 @@ namespace InnoVault.Combat
         }
 
         /// <summary>
-        /// 攻击胶囊扫一遍全部 NPC，把碰到的放进 <paramref name="results"/>（每个 NPC 一条，最深接触），返回条数。
-        /// <paramref name="filter"/> 为空时跳过友好 NPC 与不受伤的 NPC
+        /// 使用攻击胶囊组遍历全部 NPC，将命中结果（每个 NPC 取最深接触）写入 <paramref name="results"/> 并返回命中数。
+        /// <paramref name="filter"/> 为空时默认跳过友好 NPC 与不可受伤的 NPC
         /// </summary>
         public static int Query(ReadOnlySpan<Rig2DCapsule> attack, List<NPCHurtboxHit> results, Func<NPC, bool> filter = null) {
             if (attack.Length == 0) {
@@ -211,7 +210,7 @@ namespace InnoVault.Combat
             if (Rig2DHit.CapsulesIntersect(caps, myRect, out _)) {
                 return null;
             }
-            //矩形碰不到胶囊：再看弹幕自己的碰撞体（激光、鞭子、长柄）能不能够到——先问整个 NPC 矩形，够不到就直接否决
+            //常规矩形未命中胶囊时，对自带自定义碰撞的弹幕（激光、鞭子等）先用整框快速排除，再沿胶囊分段探测
             if (!projectile.Colliding(myRect, npc.Hitbox)) {
                 return false;
             }

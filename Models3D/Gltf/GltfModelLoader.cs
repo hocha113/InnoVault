@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Terraria;
 using Terraria.ModLoader;
 
 namespace InnoVault.Models3D.Gltf
@@ -37,6 +38,18 @@ namespace InnoVault.Models3D.Gltf
         /// <param name="options">导入选项</param>
         /// <returns>加载完成的模型</returns>
         public static Vault3DModel Load(Mod mod, string path, GltfImportOptions options = null) {
+            if (Main.dedServ || mod == null || string.IsNullOrWhiteSpace(path)) {
+                return Vault3DModel.Empty;
+            }
+            try {
+                return LoadInternal(mod, path, options);
+            } catch (Exception ex) {
+                VaultMod.LoggerError($"[GltfModelLoader:{mod.Name}/{path}]", ex.ToString());
+                return Vault3DModel.Empty;
+            }
+        }
+
+        private static Vault3DModel LoadInternal(Mod mod, string path, GltfImportOptions options) {
             options ??= GltfImportOptions.Default;
             string normalized = NormalizeSlashes(path);
             Model3DDiagnostic diagnostic = new Model3DDiagnostic();
@@ -71,12 +84,11 @@ namespace InnoVault.Models3D.Gltf
             byte[][] buffers = LoadBuffers(mod, doc, baseDir, diagnostic, gltfPath);
             AccessorReader accessorReader = new AccessorReader(doc, buffers, diagnostic, gltfPath);
 
-            //计算每个节点的"祖先到自身"的世界矩阵，构造时需要用到
-            Matrix[] nodeWorld = BuildNodeWorldMatrices(doc);
+            int[] parents = BuildNodeParents(doc);
 
-            Dictionary<string, Model3DMaterial> materials = BuildMaterials(doc, mod, baseDir, diagnostic, gltfPath);
+            var materials = BuildMaterials(doc, mod, baseDir, diagnostic, gltfPath, out var indexedMaterials);
 
-            //是否走"蒙皮模式"——只要导入开关开启且文档里有 skin 就启用，
+            //是否启用蒙皮模式：只要导入开关开启且文档包含 skin 即启用，
             //此时所有 primitive 都不会把 R = AxisFlip * ImportScale 烘焙到顶点，改成 RootTransform 应用
             bool hasSkins = options.ImportSkins && doc.Skins.Count > 0;
 
@@ -84,7 +96,7 @@ namespace InnoVault.Models3D.Gltf
             Dictionary<int, List<(int skeletonIndex, int jointIndex)>> nodeToJoint
                 = new Dictionary<int, List<(int, int)>>();
             if (hasSkins) {
-                BuildSkeletons(doc, accessorReader, diagnostic, gltfPath, nodeWorld, skeletons, nodeToJoint);
+                BuildSkeletons(doc, accessorReader, diagnostic, gltfPath, parents, skeletons, nodeToJoint);
             }
 
             List<Model3DMeshGroup> groups = new List<Model3DMeshGroup>();
@@ -94,8 +106,8 @@ namespace InnoVault.Models3D.Gltf
 
             Matrix rootTransform = hasSkins ? BuildRootTransform(options) : Matrix.Identity;
 
-            TraverseScene(doc, accessorReader, materials, options, diagnostic, gltfPath
-                , groups, Matrix.Identity, ref min, ref max, ref boundsTouched, hasSkins, rootTransform);
+            TraverseScene(doc, accessorReader, indexedMaterials, options, diagnostic, gltfPath
+                , groups, parents, ref min, ref max, ref boundsTouched, hasSkins, rootTransform);
 
             List<Model3DAnimationClip> clips = new List<Model3DAnimationClip>();
             if (hasSkins && options.ImportAnimations) {
@@ -158,11 +170,20 @@ namespace InnoVault.Models3D.Gltf
         }
 
         private static Dictionary<string, Model3DMaterial> BuildMaterials(GltfDocument doc, Mod mod, string baseDir
-            , Model3DDiagnostic diagnostic, string source) {
+            , Model3DDiagnostic diagnostic, string source, out Model3DMaterial[] indexed) {
+            indexed = new Model3DMaterial[doc.Materials.Count];
             Dictionary<string, Model3DMaterial> materials = new Dictionary<string, Model3DMaterial>();
             for (int i = 0; i < doc.Materials.Count; i++) {
                 GltfMaterial src = doc.Materials[i];
                 string name = string.IsNullOrEmpty(src.Name) ? $"material_{i}" : src.Name;
+                if (materials.ContainsKey(name)) {
+                    string original = name;
+                    int suffix = i;
+                    do {
+                        name = $"{original}_{suffix++}";
+                    } while (materials.ContainsKey(name));
+                    diagnostic.Warn(source, 0, $"Material {i} shares name '{original}', exposed as '{name}'");
+                }
                 Model3DMaterial material = new Model3DMaterial(name);
 
                 //颜色优先级：标准 baseColorFactor > KHR_materials_pbrSpecularGlossiness.diffuseFactor > 默认白
@@ -172,7 +193,12 @@ namespace InnoVault.Models3D.Gltf
                 float b = factor != null ? Clamp01(factor[2]) : 1f;
                 float a = factor != null && factor.Length > 3 ? Clamp01(factor[3]) : 1f;
                 material.DiffuseColor = new Color(ToByte(r), ToByte(g), ToByte(b), 255);
-                material.Opacity = a;
+                material.Opacity = src.AlphaMode == "OPAQUE" ? 1f : a;
+                material.ForceTransparent = src.AlphaMode == "BLEND";
+                if (src.AlphaMode == "MASK") {
+                    diagnostic.Warn(source, 0, $"Material '{name}' requires alpha testing; using blending instead");
+                    material.ForceTransparent = true;
+                }
                 if (src.DoubleSided) {
                     material.RenderStateOverride = new Model3DRenderState {
                         Rasterizer = RasterizerState.CullNone,
@@ -187,11 +213,12 @@ namespace InnoVault.Models3D.Gltf
                 }
 
                 materials[name] = material;
+                indexed[i] = material;
             }
             return materials;
         }
 
-        //依据 texture/image 索引解析 mod 内资源路径并加载贴图；找不到则只警告，颜色作为兜底
+        //依据 texture/image 索引解析 mod 内资源路径并加载贴图；找不到时仅记警告并回退基础颜色
         private static void TryAssignDiffuseTexture(GltfDocument doc, Mod mod, string baseDir, Model3DDiagnostic diagnostic
             , string source, int textureIndex, Model3DMaterial material) {
             if ((uint)textureIndex >= (uint)doc.Textures.Count) {
@@ -243,45 +270,33 @@ namespace InnoVault.Models3D.Gltf
             return dot > slash && dot >= 0 ? path.Substring(0, dot) : path;
         }
 
-        //预先把每个节点的"无 R/无 ImportScale"世界矩阵计算出来，供非蒙皮 primitive 和动画的可能参考使用
-        private static Matrix[] BuildNodeWorldMatrices(GltfDocument doc) {
-            int n = doc.Nodes.Count;
-            Matrix[] worlds = new Matrix[n];
-            bool[] computed = new bool[n];
-            HashSet<int> children = new HashSet<int>();
-            for (int i = 0; i < n; i++) {
-                foreach (int c in doc.Nodes[i].Children) {
-                    children.Add(c);
+        private static int[] BuildNodeParents(GltfDocument doc) {
+            int[] parents = new int[doc.Nodes.Count];
+            Array.Fill(parents, -1);
+            for (int i = 0; i < parents.Length; i++) {
+                foreach (int child in doc.Nodes[i].Children) {
+                    if ((uint)child >= (uint)parents.Length || parents[child] != -1) {
+                        throw new InvalidDataException($"Invalid or repeated child {child} of node {i}");
+                    }
+                    parents[child] = i;
                 }
             }
-            //从根节点开始 DFS；非节点根直接以 local 作为 world
-            for (int i = 0; i < n; i++) {
-                if (children.Contains(i)) {
-                    continue;
+            //在遍历场景及补齐骨架祖先之前检查父链。
+            byte[] state = new byte[parents.Length];
+            for (int i = 0; i < parents.Length; i++) {
+                int p = i;
+                while (p >= 0 && state[p] == 0) {
+                    state[p] = 1;
+                    p = parents[p];
                 }
-                Compute(doc, worlds, computed, i, Matrix.Identity);
-            }
-            //残留未计算的节点（被循环引用排除掉的）兜底为本地矩阵
-            for (int i = 0; i < n; i++) {
-                if (!computed[i]) {
-                    worlds[i] = BuildNodeMatrix(doc.Nodes[i]);
-                    computed[i] = true;
+                if (p >= 0 && state[p] == 1) {
+                    throw new InvalidDataException($"Circular node hierarchy at node {p}");
                 }
-            }
-            return worlds;
-
-            static void Compute(GltfDocument doc, Matrix[] worlds, bool[] computed, int node, Matrix parent) {
-                if ((uint)node >= (uint)worlds.Length || computed[node]) {
-                    return;
-                }
-                Matrix local = BuildNodeMatrix(doc.Nodes[node]);
-                Matrix world = local * parent;
-                worlds[node] = world;
-                computed[node] = true;
-                foreach (int child in doc.Nodes[node].Children) {
-                    Compute(doc, worlds, computed, child, world);
+                for (p = i; p >= 0 && state[p] == 1; p = parents[p]) {
+                    state[p] = 2;
                 }
             }
+            return parents;
         }
 
         private static Matrix BuildRootTransform(GltfImportOptions options) {
@@ -292,39 +307,40 @@ namespace InnoVault.Models3D.Gltf
         }
 
         private static void BuildSkeletons(GltfDocument doc, AccessorReader reader
-            , Model3DDiagnostic diagnostic, string source, Matrix[] nodeWorld
+            , Model3DDiagnostic diagnostic, string source, int[] nodeParent
             , List<Model3DSkeleton> skeletons
             , Dictionary<int, List<(int skeletonIndex, int jointIndex)>> nodeToJoint) {
 
-            //先建立 node -> parent map（仅在 skin.joints 集合内有意义）
-            Dictionary<int, int> nodeParent = new Dictionary<int, int>();
-            for (int n = 0; n < doc.Nodes.Count; n++) {
-                foreach (int child in doc.Nodes[n].Children) {
-                    nodeParent[child] = n;
-                }
-            }
-
             for (int s = 0; s < doc.Skins.Count; s++) {
                 GltfSkin skin = doc.Skins[s];
-                int jointCount = skin.Joints.Count;
-                if (jointCount == 0) {
+                int skinCount = skin.Joints.Count;
+                if (skinCount == 0) {
                     diagnostic.Warn(source, 0, $"Skin {s} has no joints, skipped");
                     skeletons.Add(new Model3DSkeleton(skin.Name, s, Array.Empty<Model3DJoint>(), Array.Empty<int>(), Array.Empty<Matrix>()));
                     continue;
                 }
-                //节点 -> 在 skin.joints 中的位置
-                Dictionary<int, int> jointSet = new Dictionary<int, int>(jointCount);
-                for (int j = 0; j < jointCount; j++) {
-                    jointSet[skin.Joints[j]] = j;
+                //保留原有 JOINTS_0 索引，非关节祖先追加到尾部；其动画与静态变换都参与求值。
+                List<int> poseNodes = new List<int>(skin.Joints);
+                Dictionary<int, int> jointSet = new Dictionary<int, int>(skinCount);
+                for (int j = 0; j < skinCount; j++) {
+                    int node = poseNodes[j];
+                    if ((uint)node >= (uint)nodeParent.Length || !jointSet.TryAdd(node, j)) {
+                        throw new InvalidDataException($"Invalid or duplicate joint {node} in skin {s}");
+                    }
                 }
+                for (int j = 0; j < poseNodes.Count; j++) {
+                    int parent = nodeParent[poseNodes[j]];
+                    if (parent >= 0 && jointSet.TryAdd(parent, poseNodes.Count)) {
+                        poseNodes.Add(parent);
+                    }
+                }
+                int jointCount = poseNodes.Count;
 
                 Model3DJoint[] joints = new Model3DJoint[jointCount];
                 int[] parents = new int[jointCount];
-                Matrix[] rootAncestors = new Matrix[jointCount];
                 for (int j = 0; j < jointCount; j++) {
-                    int nodeIndex = skin.Joints[j];
-                    GltfNode node = (uint)nodeIndex < (uint)doc.Nodes.Count
-                        ? doc.Nodes[nodeIndex] : new GltfNode();
+                    int nodeIndex = poseNodes[j];
+                    GltfNode node = doc.Nodes[nodeIndex];
                     DecomposeNodeTRS(node, out Vector3 t, out Quaternion r, out Vector3 sc);
                     joints[j] = new Model3DJoint {
                         Name = node.Name ?? string.Empty,
@@ -332,22 +348,8 @@ namespace InnoVault.Models3D.Gltf
                         BindRotation = r,
                         BindScale = sc,
                     };
-                    int parentIndex = -1;
-                    if (nodeParent.TryGetValue(nodeIndex, out int parentNode)
-                        && jointSet.TryGetValue(parentNode, out int parentJoint)) {
-                        parentIndex = parentJoint;
-                    }
-                    parents[j] = parentIndex;
-
-                    //记录场景图父节点（注意是 glTF 节点，不是 joint 集合内）的世界矩阵
-                    //——只在 root joint（parents[j] < 0）时被消费，但所有 joint 都填，方便后续扩展
-                    Matrix prefix = Matrix.Identity;
-                    if (nodeParent.TryGetValue(nodeIndex, out int parentNodeIdx)
-                        && nodeWorld != null
-                        && (uint)parentNodeIdx < (uint)nodeWorld.Length) {
-                        prefix = nodeWorld[parentNodeIdx];
-                    }
-                    rootAncestors[j] = prefix;
+                    int parent = nodeParent[nodeIndex];
+                    parents[j] = parent < 0 ? -1 : jointSet[parent];
 
                     if (!nodeToJoint.TryGetValue(nodeIndex, out var list)) {
                         list = new List<(int, int)>(1);
@@ -357,25 +359,17 @@ namespace InnoVault.Models3D.Gltf
                 }
 
                 Matrix[] ibm = new Matrix[jointCount];
+                Array.Fill(ibm, Matrix.Identity);
                 if (skin.InverseBindMatrices >= 0) {
                     Matrix[] read = reader.ReadMat4(skin.InverseBindMatrices);
-                    if (read == null || read.Length < jointCount) {
+                    if (read == null || read.Length < skinCount) {
                         diagnostic.Warn(source, 0, $"Skin {s} inverseBindMatrices length mismatch, using identity");
-                        for (int j = 0; j < jointCount; j++) {
-                            ibm[j] = Matrix.Identity;
-                        }
                     }
                     else {
-                        Array.Copy(read, ibm, jointCount);
+                        Array.Copy(read, ibm, skinCount);
                     }
                 }
-                else {
-                    for (int j = 0; j < jointCount; j++) {
-                        ibm[j] = Matrix.Identity;
-                    }
-                }
-
-                skeletons.Add(new Model3DSkeleton(skin.Name, s, joints, parents, ibm, rootAncestors));
+                skeletons.Add(new Model3DSkeleton(skin.Name, s, joints, parents, ibm) { SkinJointCount = skinCount });
             }
         }
 
@@ -397,7 +391,6 @@ namespace InnoVault.Models3D.Gltf
 
                 List<Model3DAnimationChannel> channelList = new List<Model3DAnimationChannel>(anim.Channels.Count);
                 float duration = 0f;
-                bool warnedCubic = false;
                 bool warnedWeights = false;
 
                 for (int c = 0; c < anim.Channels.Count; c++) {
@@ -409,10 +402,6 @@ namespace InnoVault.Models3D.Gltf
                     if (sampler == null) {
                         continue;
                     }
-                    if (sampler.Interpolation == Model3DInterpolation.CubicSpline && !warnedCubic) {
-                        diagnostic.Warn(source, 0, $"Animation '{clipName}' uses CubicSpline interpolation; fallback to LINEAR");
-                        warnedCubic = true;
-                    }
                     if (!TryParseAnimationPath(src.TargetPath, out Model3DAnimationPath path)) {
                         diagnostic.Warn(source, 0, $"Animation '{clipName}' channel {c} has unknown path '{src.TargetPath}', skipped");
                         continue;
@@ -422,6 +411,11 @@ namespace InnoVault.Models3D.Gltf
                             diagnostic.Warn(source, 0, $"Animation '{clipName}' targets morph weights; not supported, channels skipped");
                             warnedWeights = true;
                         }
+                        continue;
+                    }
+                    int components = path == Model3DAnimationPath.Rotation ? 4 : 3;
+                    if (sampler.Stride != components || !sampler.HasData(components)) {
+                        diagnostic.Warn(source, 0, $"Animation '{clipName}' channel {c} has invalid output size");
                         continue;
                     }
                     if (src.TargetNode < 0 || !nodeToJoint.TryGetValue(src.TargetNode, out var bindings) || bindings == null) {
@@ -504,72 +498,51 @@ namespace InnoVault.Models3D.Gltf
             scale = node.Scale != null ? new Vector3(node.Scale[0], node.Scale[1], node.Scale[2]) : Vector3.One;
         }
 
-        private static void TraverseScene(GltfDocument doc, AccessorReader reader, Dictionary<string, Model3DMaterial> materials
+        private static void TraverseScene(GltfDocument doc, AccessorReader reader, Model3DMaterial[] materials
             , GltfImportOptions options, Model3DDiagnostic diagnostic, string source
-            , List<Model3DMeshGroup> groups, Matrix root
+            , List<Model3DMeshGroup> groups, int[] parents
             , ref Vector3 min, ref Vector3 max, ref bool boundsTouched
             , bool hasSkins, Matrix rootTransform) {
 
+            //倒序压栈，保持文档中的节点顺序；深层级模型不占用递归调用栈。
+            Stack<(int Node, Matrix Parent)> stack = new();
             if (doc.Scenes.Count == 0) {
                 diagnostic.Warn(source, 0, "glTF has no scenes; importing all root-level nodes");
-                HashSet<int> childNodes = new HashSet<int>();
-                for (int i = 0; i < doc.Nodes.Count; i++) {
-                    foreach (int child in doc.Nodes[i].Children) {
-                        childNodes.Add(child);
+                for (int i = parents.Length - 1; i >= 0; i--) {
+                    if (parents[i] < 0) {
+                        stack.Push((i, Matrix.Identity));
                     }
                 }
-                for (int i = 0; i < doc.Nodes.Count; i++) {
-                    if (!childNodes.Contains(i)) {
-                        TraverseNode(doc, reader, materials, options, diagnostic, source, i, root, groups
-                            , ref min, ref max, ref boundsTouched, hasSkins, rootTransform);
-                    }
+            }
+            else {
+                var scene = doc.Scenes[(uint)doc.SceneIndex < (uint)doc.Scenes.Count ? doc.SceneIndex : 0];
+                for (int i = scene.Nodes.Count - 1; i >= 0; i--) {
+                    stack.Push((scene.Nodes[i], Matrix.Identity));
                 }
-                return;
             }
 
-            int sceneIndex = doc.SceneIndex >= 0 && doc.SceneIndex < doc.Scenes.Count ? doc.SceneIndex : 0;
-            GltfScene scene = doc.Scenes[sceneIndex];
-            for (int i = 0; i < scene.Nodes.Count; i++) {
-                TraverseNode(doc, reader, materials, options, diagnostic, source, scene.Nodes[i], root, groups
-                    , ref min, ref max, ref boundsTouched, hasSkins, rootTransform);
-            }
-        }
-
-        private static void TraverseNode(GltfDocument doc, AccessorReader reader, Dictionary<string, Model3DMaterial> materials
-            , GltfImportOptions options, Model3DDiagnostic diagnostic, string source
-            , int nodeIndex, Matrix parentWorld, List<Model3DMeshGroup> groups
-            , ref Vector3 min, ref Vector3 max, ref bool boundsTouched
-            , bool hasSkins, Matrix rootTransform) {
-
-            if (nodeIndex < 0 || nodeIndex >= doc.Nodes.Count) {
-                diagnostic.Warn(source, 0, $"Scene references invalid node index {nodeIndex}");
-                return;
-            }
-
-            GltfNode node = doc.Nodes[nodeIndex];
-            Matrix local = options.ApplyNodeTransforms ? BuildNodeMatrix(node) : Matrix.Identity;
-            Matrix world = local * parentWorld;
-
-            if (node.Mesh >= 0) {
+            while (stack.TryPop(out var entry)) {
+                if ((uint)entry.Node >= (uint)doc.Nodes.Count) {
+                    diagnostic.Warn(source, 0, $"Scene references invalid node index {entry.Node}");
+                    continue;
+                }
+                GltfNode node = doc.Nodes[entry.Node];
+                Matrix world = options.ApplyNodeTransforms ? BuildNodeMatrix(node) * entry.Parent : Matrix.Identity;
                 if (node.Mesh >= doc.Meshes.Count) {
                     diagnostic.Warn(source, 0, $"Node '{node.Name}' references invalid mesh index {node.Mesh}");
                 }
-                else {
+                else if (node.Mesh >= 0) {
                     int skinIndex = hasSkins && node.Skin >= 0 && node.Skin < doc.Skins.Count ? node.Skin : -1;
-                    //glTF 规则：蒙皮 mesh 容器节点的变换在蒙皮时被忽略，故 skinned primitive 不使用 world 矩阵
-                    Matrix effectiveWorld = skinIndex >= 0 ? Matrix.Identity : world;
-                    BuildMesh(doc, reader, materials, options, diagnostic, source, doc.Meshes[node.Mesh], effectiveWorld, groups
+                    BuildMesh(reader, materials, options, diagnostic, source, doc.Meshes[node.Mesh], world, groups
                         , ref min, ref max, ref boundsTouched, hasSkins, rootTransform, skinIndex);
                 }
-            }
-
-            for (int i = 0; i < node.Children.Count; i++) {
-                TraverseNode(doc, reader, materials, options, diagnostic, source, node.Children[i], world, groups
-                    , ref min, ref max, ref boundsTouched, hasSkins, rootTransform);
+                for (int i = node.Children.Count - 1; i >= 0; i--) {
+                    stack.Push((node.Children[i], world));
+                }
             }
         }
 
-        private static void BuildMesh(GltfDocument doc, AccessorReader reader, Dictionary<string, Model3DMaterial> materials
+        private static void BuildMesh(AccessorReader reader, Model3DMaterial[] materials
             , GltfImportOptions options, Model3DDiagnostic diagnostic, string source, GltfMesh mesh, Matrix world
             , List<Model3DMeshGroup> groups, ref Vector3 min, ref Vector3 max, ref bool boundsTouched
             , bool hasSkins, Matrix rootTransform, int skinIndex) {
@@ -602,7 +575,7 @@ namespace InnoVault.Models3D.Gltf
 
                 Vector2[] texCoords = null;
                 if (primitive.Attributes.TryGetValue("TEXCOORD_0", out int uvAccessor)) {
-                    texCoords = reader.ReadVec2(uvAccessor, ComponentFloat, "VEC2");
+                    texCoords = reader.ReadTexCoords(uvAccessor);
                     if (texCoords != null && texCoords.Length != positions.Length) {
                         diagnostic.Warn(source, 0, $"Mesh '{mesh.Name}' primitive {p} TEXCOORD_0 count differs from POSITION count, ignored");
                         texCoords = null;
@@ -615,7 +588,7 @@ namespace InnoVault.Models3D.Gltf
                     if (primitive.Attributes.TryGetValue("JOINTS_0", out int jointsAccessor)
                         && primitive.Attributes.TryGetValue("WEIGHTS_0", out int weightsAccessor)) {
                         jointIndices = reader.ReadJoint4(jointsAccessor);
-                        jointWeights = reader.ReadVec4Float(weightsAccessor);
+                        jointWeights = reader.ReadWeights(weightsAccessor);
                         if (jointIndices == null || jointWeights == null
                             || jointIndices.Length != positions.Length || jointWeights.Length != positions.Length) {
                             diagnostic.Warn(source, 0, $"Mesh '{mesh.Name}' primitive {p} JOINTS/WEIGHTS length mismatch, skinning disabled for this primitive");
@@ -632,34 +605,30 @@ namespace InnoVault.Models3D.Gltf
                 }
 
                 int[] indices = primitive.Indices >= 0 ? reader.ReadIndices(primitive.Indices) : BuildSequentialIndices(positions.Length);
-                if (indices == null || indices.Length == 0) {
-                    diagnostic.Warn(source, 0, $"Mesh '{mesh.Name}' primitive {p} has no drawable indices, skipped");
+                if (indices == null || indices.Length == 0 || indices.Length % 3 != 0
+                    || !Model3DMeshGroup.HasValidIndices(indices, positions.Length)) {
+                    diagnostic.Warn(source, 0, $"Mesh '{mesh.Name}' primitive {p} has invalid triangle indices, skipped");
                     continue;
                 }
 
                 VertexPositionNormalTexture[] vertices = new VertexPositionNormalTexture[positions.Length];
                 bool isSkinned = jointIndices != null && jointWeights != null;
                 bool bakeRoot = !hasSkins;   //只有完全非蒙皮模型才把 R 烘焙进顶点
+                //仅实际启用蒙皮时忽略容器变换；缺少权重而回退的网格仍保留节点位置。
+                Matrix transform = isSkinned ? Matrix.Identity : bakeRoot ? world * BuildRootTransform(options) : world;
+                float determinant = transform.Determinant();
+                Matrix normalMatrix = determinant != 0f ? Matrix.Transpose(Matrix.Invert(transform)) : Matrix.Identity;
 
                 for (int i = 0; i < positions.Length; i++) {
-                    Vector3 pos = Vector3.Transform(positions[i], world);
-                    if (bakeRoot) {
-                        pos = options.ApplyImportScale(options.ApplyAxis(pos));
-                    }
-                    Vector3 normal = normals != null
-                        ? (bakeRoot ? options.ApplyAxisNormal(Vector3.TransformNormal(normals[i], world))
-                                    : Vector3.TransformNormal(normals[i], world))
-                        : Vector3.Zero;
-                    if (normal.LengthSquared() > 1e-6f) {
-                        normal.Normalize();
-                    }
+                    Vector3 pos = Vector3.Transform(positions[i], transform);
+                    Vector3 normal = normals != null ? Vector3.TransformNormal(normals[i], normalMatrix) : Vector3.Zero;
                     Vector2 uv = texCoords != null ? texCoords[i] : Vector2.Zero;
                     if (options.FlipTextureV) {
                         uv.Y = 1f - uv.Y;
                     }
                     vertices[i] = new VertexPositionNormalTexture(pos, normal, uv);
 
-                    //包围盒按"最终可见空间"算：bakeRoot 时 pos 已经在最终空间；否则需要把 RootTransform 应用一次再统计
+                    //包围盒按最终可见空间计算：bakeRoot 时 pos 已经在最终空间，否则需要应用 RootTransform 再统计
                     Vector3 visPos = bakeRoot ? pos : Vector3.Transform(pos, rootTransform);
                     if (!boundsTouched) {
                         min = visPos;
@@ -672,19 +641,18 @@ namespace InnoVault.Models3D.Gltf
                     }
                 }
 
-                ValidateIndices(indices, vertices.Length, diagnostic, source, mesh.Name, p);
                 if (normals == null && options.GenerateMissingNormals) {
-                    GenerateNormals(vertices, indices);
+                    GenerateNormals(vertices, indices, determinant < 0f);
                 }
                 NormalizeMissingNormals(vertices);
 
-                Model3DMaterial material = ResolveMaterial(doc, materials, primitive.Material);
+                Model3DMaterial material = (uint)primitive.Material < (uint)materials.Length ? materials[primitive.Material] : null;
                 string materialName = material?.Name ?? string.Empty;
                 Model3DMeshGroup group = new Model3DMeshGroup(materialName, vertices, indices) {
                     Material = material,
                 };
                 if (isSkinned) {
-                    //bind 顶点与可绘制顶点同源（蒙皮模型下 Vertices 也充当"无动画兜底姿态"）
+                    //bind 顶点与可绘制顶点同源（蒙皮模型下 Vertices 也作为无动画时的默认姿态）
                     VertexPositionNormalTexture[] bind = new VertexPositionNormalTexture[vertices.Length];
                     Array.Copy(vertices, bind, vertices.Length);
                     group.BindVertices = bind;
@@ -710,25 +678,7 @@ namespace InnoVault.Models3D.Gltf
             }
         }
 
-        private static Model3DMaterial ResolveMaterial(GltfDocument doc, Dictionary<string, Model3DMaterial> materials, int materialIndex) {
-            if (materialIndex < 0 || materialIndex >= doc.Materials.Count) {
-                return null;
-            }
-            string name = string.IsNullOrEmpty(doc.Materials[materialIndex].Name) ? $"material_{materialIndex}" : doc.Materials[materialIndex].Name;
-            materials.TryGetValue(name, out Model3DMaterial material);
-            return material;
-        }
-
-        private static void ValidateIndices(int[] indices, int vertexCount, Model3DDiagnostic diagnostic, string source, string meshName, int primitiveIndex) {
-            for (int i = 0; i < indices.Length; i++) {
-                if (indices[i] < 0 || indices[i] >= vertexCount) {
-                    diagnostic.Warn(source, 0, $"Mesh '{meshName}' primitive {primitiveIndex} contains out-of-range index {indices[i]}");
-                    return;
-                }
-            }
-        }
-
-        private static void GenerateNormals(VertexPositionNormalTexture[] vertices, int[] indices) {
+        private static void GenerateNormals(VertexPositionNormalTexture[] vertices, int[] indices, bool mirrored) {
             Vector3[] accum = new Vector3[vertices.Length];
             for (int i = 0; i + 2 < indices.Length; i += 3) {
                 int i0 = indices[i];
@@ -740,7 +690,7 @@ namespace InnoVault.Models3D.Gltf
                 Vector3 a = vertices[i0].Position;
                 Vector3 b = vertices[i1].Position;
                 Vector3 c = vertices[i2].Position;
-                Vector3 normal = Vector3.Cross(b - a, c - a);
+                Vector3 normal = mirrored ? Vector3.Cross(c - a, b - a) : Vector3.Cross(b - a, c - a);
                 if (normal.LengthSquared() <= 1e-6f) {
                     continue;
                 }
@@ -838,34 +788,56 @@ namespace InnoVault.Models3D.Gltf
                 return result;
             }
 
-            public Vector2[] ReadVec2(int accessorIndex, int componentType, string type) {
-                if (!TryGetAccessor(accessorIndex, componentType, type, out GltfAccessor accessor, out GltfBufferView view, out byte[] buffer)) {
+            private bool TryGetFloatOrNormalized(int index, string type, out GltfAccessor accessor, out GltfBufferView view, out byte[] buffer) {
+                int component = (uint)index < (uint)_doc.Accessors.Count ? _doc.Accessors[index].ComponentType : ComponentFloat;
+                if (!TryGetAccessor(index, component, type, out accessor, out view, out buffer)) {
+                    return false;
+                }
+                if (component == ComponentFloat || (accessor.Normalized && component is ComponentUnsignedByte or ComponentUnsignedShort)) {
+                    return true;
+                }
+                _diagnostic.Warn(_source, 0, $"Accessor {index} requires FLOAT or normalized unsigned byte/short");
+                return false;
+            }
+
+            private static float ReadComponent(byte[] buffer, int offset, int component) => component switch {
+                ComponentUnsignedByte => buffer[offset] / 255f,
+                ComponentUnsignedShort => BitConverter.ToUInt16(buffer, offset) / 65535f,
+                _ => ReadSingle(buffer, offset),
+            };
+
+            public Vector2[] ReadTexCoords(int accessorIndex) {
+                if (!TryGetFloatOrNormalized(accessorIndex, "VEC2", out GltfAccessor accessor, out GltfBufferView view, out byte[] buffer)) {
                     return null;
                 }
+                int component = accessor.ComponentType;
+                int size = ComponentSize(component);
                 Vector2[] result = new Vector2[accessor.Count];
                 int stride = GetStride(accessor, view);
                 int start = view.ByteOffset + accessor.ByteOffset;
                 for (int i = 0; i < accessor.Count; i++) {
                     int offset = start + i * stride;
-                    result[i] = new Vector2(ReadSingle(buffer, offset), ReadSingle(buffer, offset + 4));
+                    result[i] = new Vector2(ReadComponent(buffer, offset, component), ReadComponent(buffer, offset + size, component));
                 }
                 return result;
             }
 
-            public Vector4[] ReadVec4Float(int accessorIndex) {
-                if (!TryGetAccessor(accessorIndex, ComponentFloat, "VEC4", out GltfAccessor accessor, out GltfBufferView view, out byte[] buffer)) {
+            public Vector4[] ReadWeights(int accessorIndex) {
+                if (!TryGetFloatOrNormalized(accessorIndex, "VEC4", out GltfAccessor accessor, out GltfBufferView view, out byte[] buffer)) {
                     return null;
                 }
+                int component = accessor.ComponentType;
+                int size = ComponentSize(component);
                 Vector4[] result = new Vector4[accessor.Count];
                 int stride = GetStride(accessor, view);
                 int start = view.ByteOffset + accessor.ByteOffset;
                 for (int i = 0; i < accessor.Count; i++) {
                     int offset = start + i * stride;
                     result[i] = new Vector4(
-                        ReadSingle(buffer, offset),
-                        ReadSingle(buffer, offset + 4),
-                        ReadSingle(buffer, offset + 8),
-                        ReadSingle(buffer, offset + 12));
+                        ReadComponent(buffer, offset, component),
+                        ReadComponent(buffer, offset + size, component),
+                        ReadComponent(buffer, offset + 2 * size, component),
+                        ReadComponent(buffer, offset + 3 * size, component));
                 }
                 return result;
             }
@@ -1049,9 +1021,12 @@ namespace InnoVault.Models3D.Gltf
                 }
                 buffer = _buffers[view.Buffer];
                 int stride = GetStride(accessor, view);
-                int needed = view.ByteOffset + accessor.ByteOffset + (accessor.Count - 1) * stride + ElementSize(accessor);
-                if (needed > buffer.Length) {
-                    _diagnostic.Warn(_source, 0, $"Accessor {accessorIndex} reads beyond buffer length");
+                int element = ElementSize(accessor);
+                long needed = accessor.ByteOffset + ((long)accessor.Count - 1) * stride + element;
+                if (accessor.Count <= 0 || element <= 0 || stride < element || view.ByteStride < 0
+                    || accessor.ByteOffset < 0 || view.ByteOffset < 0 || needed > view.ByteLength
+                    || (long)view.ByteOffset + view.ByteLength > buffer.Length) {
+                    _diagnostic.Warn(_source, 0, $"Accessor {accessorIndex} has invalid layout or exceeds its buffer view");
                     return false;
                 }
                 return true;

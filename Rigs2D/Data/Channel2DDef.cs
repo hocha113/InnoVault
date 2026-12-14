@@ -42,7 +42,7 @@ namespace InnoVault.Rigs2D.Data
     public enum Channel2DTarget
     {
         /// <summary>
-        /// 不绑定，只供消费方读取（枪角、握位比一类自定义量）
+        /// 不绑定，仅由调用方自行读取（如自定义角度、握位比例等）
         /// </summary>
         None,
         /// <summary>
@@ -92,7 +92,7 @@ namespace InnoVault.Rigs2D.Data
     public enum Channel2DSpace
     {
         /// <summary>
-        /// 实例锚点 <c>Rig2DInstance.Anchor</c>（未设置时回落根位置）；角色脚下地面点这类「世界里钉住、骨架跟着走」的原点
+        /// 实例锚点 <c>Rig2DInstance.Anchor</c>（未设置时回落根位置），常用于脚下地面点这类在世界空间定位的参考原点
         /// </summary>
         Anchor,
         /// <summary>
@@ -113,7 +113,7 @@ namespace InnoVault.Rigs2D.Data
     /// 一个通道的绑定：把通道值写进骨骼、求解器、贴图件、带状件或根
     /// <br/>空间量的换算：<c>世界点 = 原点 + 旋转(值 × 倍率 + 偏移) × Scale + 世界偏移</c>；
     /// 不旋转时（缺省）骨架镜像只翻 x（侧视约定），旋转时按原点朝向的局部系、镜像翻侧向分量；
-    /// 世界偏移由消费方逐帧写（<c>Rig2DChannels.SetWorldOffset</c>，地形高差一类），<see cref="Channel2DSpace.World"/> 空间不乘 Scale
+    /// 世界偏移由调用方逐帧写入（<c>Rig2DChannels.SetWorldOffset</c>，如地形高差），<see cref="Channel2DSpace.World"/> 空间不乘 Scale
     /// </summary>
     public sealed class Channel2DBind
     {
@@ -190,8 +190,8 @@ namespace InnoVault.Rigs2D.Data
 
     /// <summary>
     /// 一个命名通道：动画层（姿态库、招式、分层动画机）与骨骼 / 求解器之间的中间量
-    /// <br/>姿态是「每个通道一个值」的表；消费方和动画层只写通道，绑定负责把值落到骨骼局部量、IK 目标、件状态上，
-    /// 没有绑定的通道留给消费方自己读（武器角、握位比一类骨架外的量）
+    /// <br/>姿态是按通道索引排列的值表；调用方与动画层写入通道，绑定负责将值同步到骨骼局部量、IK 目标或件状态上，
+    /// 未绑定的通道留给调用方自行读取（如武器角、握位比等骨架外部量）
     /// </summary>
     public sealed class Channel2DDef
     {
@@ -212,7 +212,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public Vector2 Default { get; set; }
         /// <summary>
-        /// 绑定；<see langword="null"/> 表示只供消费方读
+        /// 绑定；<see langword="null"/> 表示仅由调用方自行读取
         /// </summary>
         public Channel2DBind Bind { get; set; }
 

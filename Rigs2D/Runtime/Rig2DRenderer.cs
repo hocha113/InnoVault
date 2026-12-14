@@ -7,9 +7,9 @@ using System.Collections.Generic;
 namespace InnoVault.Rigs2D.Runtime
 {
     /// <summary>
-    /// 骨架的 SpriteBatch 渲染器：按层序把每件贴图钉在骨骼近端、转到骨骼轴向
+    /// 骨架的 SpriteBatch 渲染器：按层序将每件贴图对齐到骨骼近端并旋转到骨骼轴向
     /// <br/>核心公式：<c>rotation = 骨骼世界轴向 − 贴图轴角 + 附加旋转</c>；镜像时轴角取 π − a、锚点 x 取 宽 − x、贴图水平翻转
-    /// <br/>不做 End / Begin，不设 shader：加色层、洗色层、shader 层由消费方在本体前后自行处理，坐标系从 <see cref="Rig2DDrawContext"/> 取
+    /// <br/>不做 End / Begin，不设 shader：加色层、洗色层与自定义 shader 由调用方在绘制前后自行处理，坐标系从 <see cref="Rig2DDrawContext"/> 获取
     /// <br/>实例开了 <see cref="Rig2DInstance.Mirrored"/> 时每件沿骨轴镜像（与件自身 <see cref="Piece2DState.Mirror"/> 异或），附加旋转跟着变号
     /// <br/>带状件（<see cref="Rig2DRibbonRenderer"/>）与网格件（<see cref="Rig2DMeshRenderer"/>）需要换批次，不在 <see cref="Draw(SpriteBatch, Rig2DInstance, in Rig2DDrawContext)"/> 里画；
     /// 要三者按层序交错，用 <see cref="DrawAll(SpriteBatch, Rig2DInstance, in Rig2DDrawContext)"/>
@@ -105,8 +105,8 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 件实际落在的骨：普通件即所挂骨；关节盖件（<see cref="Piece2DDef.Bone2"/>）合成一根虚骨——
-        /// 位置 = 第二根骨近端，轴向 = 两骨角平分线（按 <see cref="Piece2DDef.JointWeight"/> 偏），长度随第二根骨——并给出按弯角的放大倍率
+        /// 件实际落在的骨：普通件即所挂骨；关节盖件（<see cref="Piece2DDef.Bone2"/>）合成一根虚骨
+        /// （位置取第二根骨近端、轴向取两骨按 <see cref="Piece2DDef.JointWeight"/> 加权的角平分线、长度随第二根骨），并给出按弯角计算的放大倍率
         /// </summary>
         public static bool PieceBone(Rig2DInstance rig, int pieceIndex, Bone2D[] bones, out Bone2D bone, out float bendMul) {
             Piece2DDef def = rig.Definition.Pieces[pieceIndex];
@@ -166,7 +166,7 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 锚点绘制核心：贴图 <paramref name="proximal"/> 像素钉在 <paramref name="worldPos"/>，贴图轴角 <paramref name="axis"/> 转到 <paramref name="worldDir"/>
+        /// 锚点绘制核心：将贴图 <paramref name="proximal"/> 像素对齐到 <paramref name="worldPos"/>，贴图轴角 <paramref name="axis"/> 旋转至 <paramref name="worldDir"/>
         /// </summary>
         /// <param name="sb">批次</param>
         /// <param name="tex">贴图</param>

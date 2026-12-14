@@ -6,7 +6,7 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 脊链跟随：每节按"位置跟随（自然拖拽）"与"姿态期望（卷曲 + 行波）"按卷曲强度混合，
+    /// 脊链跟随：每节按位置跟随（自然拖拽）与姿态期望（卷曲与行波）依卷曲强度混合，
     /// 相邻节相对角硬钳制防折叠，节向角平滑趋近，节位落在前节后方一个节距处
     /// <br/>骨骼：<c>[节1, 节2, …]</c>，链头 = 节1 的父骨骼（或实例根）；每节的 <c>Pos</c> 是节中心，<c>Dir</c> 指向前进方向
     /// <br/>参数：<c>maxBend</c> 0.5、<c>turnRate</c> 0.38、<c>poseWeightBase</c> 0.3、<c>poseWeightCurl</c> 0.6、<c>curlGain</c> 1.6、

@@ -32,7 +32,7 @@ namespace InnoVault.BehaviorTrees
             LastTickedGameUpdateCount = Terraria.Main.GameUpdateCount;
         }
 
-        /// <summary>把当前根节点的"递归 LastStatus"格式化成多行文本，方便 UI 直接显示</summary>
+        /// <summary>将当前根节点的递归状态格式化为多行文本，供调试 UI 显示</summary>
         public void AppendOverview(StringBuilder sb) {
             sb.Append('[').Append(DisplayName).Append("] last=").Append(LastTickStatus)
                 .Append(" tickedAt=").Append(LastTickedGameUpdateCount).AppendLine();
@@ -75,8 +75,7 @@ namespace InnoVault.BehaviorTrees
     }
 
     /// <summary>
-    /// 调试探针的非泛型抽象，仅提供"显示名 + 把概览塞进 <see cref="StringBuilder"/>"两个能力<br/>
-    /// 让<see cref="BehaviorTreeDebugger.Active"/>无需泛型即可统一遍历
+    /// 调试探针的非泛型接口，供 <see cref="BehaviorTreeDebugger.Active"/> 统一遍历不同上下文类型的探针
     /// </summary>
     public interface IBehaviorTreeProbe
     {

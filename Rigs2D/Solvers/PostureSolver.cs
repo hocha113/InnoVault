@@ -9,7 +9,7 @@ using System.Collections.Generic;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 体态：治"弯腰够东西"。先按链的当前解（通道 / 瞄准链）铺好，逐骨把世界前倾角钳进限位
+    /// 体态约束：限制过度前倾。先按链的当前解（通道 / 瞄准链）铺好，逐骨将世界前倾角钳制进限位
     /// （朝向系、自竖直向上量，正 = 朝面向一侧倾）；钳掉的前倾会让 <c>keep</c> 骨（肩）离开原位，于是先由下盘补：
     /// 链首（盆骨）按这段差下沉 / 前移，受各腿可达包络约束（腿 IK 目标到髋的距离留在 [legMin, legMax] × 腿长内，已越界的腿不许更糟）；
     /// 补不上的部分按 <c>giveBack</c> 还给脊柱（0 = 硬限位，剩下交给手臂去够）。可选平衡钳制：盆骨水平位置留在两脚之间 ± 余量。
@@ -231,7 +231,7 @@ namespace InnoVault.Rigs2D.Solvers
             }
             if (balance && legs.Length > 0) {
                 GatherLegs();
-                //沿角色系的水平轴量（整身转过去时仍是"两脚之间"）；FrameRotation 为 0 时就是世界 x
+                //沿角色系水平轴度量（整身旋转时仍对应两脚之间）；FrameRotation 为 0 时即世界 x 轴
                 Vector2 ex = Rig.FrameRotation == 0f ? Vector2.UnitX : new Vector2(MathF.Cos(Rig.FrameRotation), MathF.Sin(Rig.FrameRotation));
                 float lo = float.MaxValue, hi = float.MinValue;
                 for (int i = 0; i < legs.Length; i++) {

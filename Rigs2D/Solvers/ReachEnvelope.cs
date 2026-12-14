@@ -4,8 +4,8 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 可达包络：把越界目标拉回边界，而不是让骨链去够
-    /// <br/>"腿不许乱甩"的几何声明：半径窗 + 相对静息方向的摆角窗
+    /// 可达包络：将越界目标拉回边界，避免骨链过度拉伸或反折
+    /// <br/>通过半径区间与相对静息方向的摆角窗口限制末端可达范围
     /// </summary>
     public static class ReachEnvelope
     {

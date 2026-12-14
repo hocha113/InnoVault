@@ -22,7 +22,7 @@ namespace InnoVault.Cinematics
         UseTile = 1 << 3,
         /// <summary>屏蔽钩爪、丢弃、坐骑等辅助动作</summary>
         Utility = 1 << 4,
-        /// <summary>模组自定义键位（技能、变身、收回法相一类）：InnoVault 不代为拦截，模组查询后自行忽略</summary>
+        /// <summary>模组自定义键位（技能、变身、形态切换一类）：InnoVault 不代为拦截，模组查询后自行忽略</summary>
         Abilities = 1 << 5,
         /// <summary>屏蔽常用动作输入（含模组键位）</summary>
         All = Movement | Jump | UseItem | UseTile | Utility | Abilities

@@ -31,7 +31,7 @@ namespace InnoVault.TileProcessors
             tag.TryGet("root:worldData", out string _);
             //如果不存在对应的NBT存档数据，说明是第一次进行有效加载
             //那么就按照老版本去读取.twd的内容将老存档的数据暂存进ActiveWorldTagData，
-            //由LoadWorldTileProcessor在消费点回退使用，以便保存时可以成功将老存档的数据保存进NBT
+            //由LoadWorldTileProcessor在读取时回退使用，以便保存时将老存档数据写入NBT
             if (!File.Exists(SaveWorld.SaveTPDataPath)) {
                 ActiveWorldTagData = tag;
             }
@@ -327,11 +327,11 @@ namespace InnoVault.TileProcessors
         private static readonly List<TileProcessor> independentBucket = new(256);
 
         /// <summary>
-        /// 更新所有在世界中的TP实例，采用"分桶 + 三阶段"并行管线：<br/>
+        /// 更新所有在世界中的TP实例，采用分桶三阶段并行管线：<br/>
         /// Phase 0 主线程预处理（重置计数 / 鼠标上下文 / 单实例预处理 / 分桶 / 按需重建岛屿）；<br/>
         /// Phase 1 并行（独立桶全量并行 + 分组桶按岛屿并行、岛内串行）；<br/>
         /// Phase 1b 主线程串行桶；Phase 2 主线程有序排空所有延迟副作用<br/>
-        /// 当并行被禁用或实体数量过少时，完全回退到历史的单线程路径
+        /// 当并行被禁用或实体数量过少时，回退到单线程路径
         /// </summary>
         private static void UpdateInWorldProcessors() {
             //Phase 0：仅重置上一帧有计数的ID，避免遍历所有已注册的TP类型
@@ -341,7 +341,7 @@ namespace InnoVault.TileProcessors
 
             //鼠标/智能光标上下文整帧不变，提前算好
             parallelMouseRec = Main.MouseWorld.GetRectangle(1);
-            //智能光标(Smart Cursor)不会移动鼠标真实坐标，它把"被瞄准的图格"重定向到附近的可交互物块
+            //智能光标(Smart Cursor)不会移动鼠标真实坐标，而是把瞄准图格重定向到附近的可交互物块
             //原版用 Player.tileTargetX/Y 来表达这个目标。这里额外构造一个 16x16 矩形以覆盖这种情况
             parallelSmartRec = new Rectangle(Player.tileTargetX * 16, Player.tileTargetY * 16, 16, 16);
             parallelSmartCursorActive = Main.SmartCursorIsUsed;
@@ -349,7 +349,7 @@ namespace InnoVault.TileProcessors
             //单实例预处理在并行/串行两条路径下都需要执行（如重建跨实体路由），故放在分支之前
             RunPreParallel();
 
-            //并行不划算或被显式禁用：完全回退到历史的单线程路径
+            //并行不划算或被显式禁用：回退到单线程路径
             if (!TileProcessorParallel.ShouldRunParallel(CountActiveProcessors())) {
                 TileProcessorParallel.SetUsedParallel(false);
                 //使用for循环以安全地处理更新过程中集合的增删
@@ -373,7 +373,7 @@ namespace InnoVault.TileProcessors
                     TileProcessorParallel.RunIslands(UpdateOneProcessor);
                     TileProcessorParallel.EndParallelPhase();
 
-                    //Phase 1b：串行桶在主线程更新，副作用立即生效（与历史一致）
+                    //Phase 1b：串行桶在主线程更新，副作用立即生效
                     for (int i = 0; i < serialBucket.Count; i++) {
                         UpdateOneProcessor(serialBucket[i]);
                     }

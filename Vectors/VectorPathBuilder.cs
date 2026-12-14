@@ -178,7 +178,7 @@ namespace InnoVault.Vectors
                 delta += MathHelper.TwoPi;
             }
             AppendArcCubics(center, new Vector2(rx, ry), xAxisRotation, theta1, delta);
-            //数值误差会让最后一段的终点略偏，强制钉回给定终点
+            //数值误差会让最后一段终点略偏，这里直接对齐给定终点
             if (current.Segments.Count > 0) {
                 Segment last = current.Segments[^1];
                 if (last.Kind == SegmentKind.Cubic) {

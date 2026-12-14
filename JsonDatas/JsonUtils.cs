@@ -294,7 +294,7 @@ namespace InnoVault.JsonDatas
             try {
                 File.Replace(tempPath, path, backupPath, ignoreMetadataErrors: true);
             } catch {
-                //个别文件系统不支持 File.Replace，退化为"旧文件改名 .bak + 新文件就位"
+                //个别文件系统不支持 File.Replace，退化为将旧文件改名为 .bak 后再移动新文件
                 TryDeleteFile(backupPath);
                 File.Move(path, backupPath);
                 File.Move(tempPath, path);

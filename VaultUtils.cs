@@ -420,7 +420,7 @@ namespace InnoVault
 
         /// <summary>
         /// 在指定角度范围内生成一个随机方向的向量，并返回指定长度<br/>
-        /// 注意：输入的角度为 <b>度数</b> 而非弧度<br/>
+        /// 注意：输入的角度为度数而非弧度<br/>
         /// 例如：输入 (0, 90, 10)，则返回在第一象限内的一个长度为 10 的随机向量
         /// </summary>
         /// <param name="startAngle">起始角度（度数）</param>
@@ -952,7 +952,7 @@ namespace InnoVault
 
         /// <summary>
         /// 在指定模组中按类型名查找类型，常用于不引用对方程序集时的反射对接<br/>
-        /// 只含简名（如 <c>"ThoriumPlayer"</c>）时走缓存的简名索引，简名重复时取程序集内最先出现的那个；
+        /// 只含简名（如 <c>"MyModPlayer"</c>）时走缓存的简名索引，简名重复时取程序集内最先出现的类型；
         /// 含 <c>.</c> 时按全名（命名空间加类型名，嵌套类型用 <c>+</c>）精确查找
         /// </summary>
         /// <param name="mod">目标模组</param>
@@ -2938,11 +2938,11 @@ namespace InnoVault
         }
 
         /// <summary>
-        /// 送东西给玩家：优先塞进背包，塞不下的那份才落地。仅对本地玩家生效<br/>
-        /// 别用 <see cref="Player.QuickSpawnItem(IEntitySource, int, int)"/> 代替：它造的是掉落物。
-        /// 单人下 <c>Item.NewItem</c> 会立刻把掉落物预定给本人，看着像直接给；
-        /// 多人客户端没有这一步，实际只是请求服务端造个普通掉落物，归属由服务端按“最近的可拾取者”重算，
-        /// 于是拾取范围更大的队友、水火、掉落物槽位回收都可能把这份东西吃掉
+        /// 向玩家发放物品：优先放入背包，溢出部分再生成为掉落物。仅对本地玩家生效<br/>
+        /// 不建议用 <see cref="Player.QuickSpawnItem(IEntitySource, int, int)"/> 替代：该方法直接生成世界掉落物。
+        /// 单人模式下 <c>Item.NewItem</c> 会立即将掉落物归属绑定给该玩家；
+        /// 多人客户端下则仅请求服务端生成普通掉落物，归属会由服务端按最近可拾取玩家重新计算，
+        /// 存在被其他玩家拾取、受环境销毁或因掉落物槽位回收而丢失的风险
         /// </summary>
         /// <param name="player">接收玩家，必须是本地玩家</param>
         /// <param name="source">物品来源</param>
@@ -2966,13 +2966,13 @@ namespace InnoVault
         }
 
         /// <summary>
-        /// 送一件已配好数据的物品，语义同 <see cref="GiveItem(Player, IEntitySource, int, int)"/><br/>
-        /// <paramref name="gift"/> 会被直接放进背包，调用方不要再复用
+        /// 向玩家发放一件已配置好数据的物品，行为同 <see cref="GiveItem(Player, IEntitySource, int, int)"/><br/>
+        /// <paramref name="gift"/> 会直接进入背包，调用方不要再复用该实例
         /// </summary>
         /// <param name="player">接收玩家，必须是本地玩家</param>
         /// <param name="source">物品来源</param>
-        /// <param name="gift">要送出的物品</param>
-        /// <returns>有任何一份落到地上则为 <see langword="true"/></returns>
+        /// <param name="gift">要发放的物品</param>
+        /// <returns>有任意数量掉落到地面则为 <see langword="true"/></returns>
         public static bool GiveItem(this Player player, IEntitySource source, Item gift) {
             if (player == null || !player.active || player.whoAmI != Main.myPlayer || gift == null || gift.IsAir) {
                 return false;
@@ -5683,7 +5683,7 @@ namespace InnoVault
         #endregion
 
         #region Text
-        /// <summary>文本测量，字体缺失时保守兜底</summary>
+        /// <summary>测量文本尺寸，字体缺失时按默认字符尺寸估算</summary>
         public static Vector2 MeasureText(string text, DynamicSpriteFont font, float scale = 1f) {
             if (string.IsNullOrEmpty(text)) {
                 return Vector2.Zero;

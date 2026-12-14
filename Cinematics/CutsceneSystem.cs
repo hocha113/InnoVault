@@ -10,7 +10,7 @@ namespace InnoVault.Cinematics
             if (Main.dedServ) {
                 return;
             }
-            //镜头栈在原版镜头与所有模组的 ModifyScreenPosition 之后应用：直接写 screenPosition 的旧写法成为最底层
+            //镜头栈在原版镜头与所有模组的 ModifyScreenPosition 之后应用，直接写 screenPosition 的逻辑自动作为最底层
             On_Main.DoDraw_UpdateCameraPosition += UpdateCameraPositionHook;
         }
 

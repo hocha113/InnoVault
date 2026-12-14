@@ -7,12 +7,12 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 单骨指向：骨骼从近端指向目标点，骨长可按距离拉伸并钳制（配 <c>Piece2DStretch.Uniform / Axis</c> 即"一张贴图拉到足端"的步足画法）
+    /// 单骨指向：骨骼从近端指向目标点，骨长可按距离拉伸并钳制（配合 <c>Piece2DStretch.Uniform / Axis</c> 可实现单张贴图拉伸至足端）
     /// <br/>骨骼：<c>[骨]</c>；参数：<c>minLength</c> 0、<c>maxLength</c> 0（0 = 不钳）、<c>rotateOnly</c> false（真则保持静息骨长）、
     /// <c>turnRate</c> 1（每帧朝向追近比例，1 = 瞬时）、<c>targetSolver</c> / <c>targetIndex</c>
     /// <br/>炮塔限位：<c>maxDeviation</c> 0（弧度，0 关；追近后把朝向钳在参考方向 ± 此值内）、
     /// <c>deviationRef</c> "rest"（<c>rest</c> 以本骨静息轴向为参考 / <c>world</c> 以 <c>refDir</c> 世界角为参考）、<c>refDir</c> 0（世界弧度，<c>world</c> 模式用）
-    /// <br/>后坐：<see cref="Kick"/> 注入角速度，每帧加进朝向后按 <c>angularDamping</c> 0.96 衰减；后坐加在限位之后，允许瞬时越出限位（枪口被顶开的那一下）
+    /// <br/>后坐：<see cref="Kick"/> 注入角速度，每帧叠加到朝向后按 <c>angularDamping</c> 0.96 衰减；后坐作用于限位之后，允许瞬时越出限位（例如开火时的瞬时上跳）
     /// </summary>
     public sealed class PointAtSolver : Rig2DSolver, IRig2DReactive
     {

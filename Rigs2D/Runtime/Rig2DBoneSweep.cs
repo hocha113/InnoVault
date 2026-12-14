@@ -60,11 +60,11 @@ namespace InnoVault.Rigs2D.Runtime
     }
 
     /// <summary>
-    /// 骨扫掠：刚体线段的帧间插值。巨物一记爆发里尖端一帧能扫过两三百像素，逐帧取点连线就是一圈多边形，判定也会从目标身边跳过去。
-    /// 线段当刚体处理：在 <see cref="PivotFrac"/> 处取枢轴，枢轴位置走 Catmull-Rom，角度解缠后走单调三次插值（硬停处不回弹、过冲原样保留），
-    /// 长度线性；帧间按尖端弧长补点（<see cref="DenseStep"/>）。刀光（<see cref="BuildDense(float, List{Vector2}, List{Vector2}, List{float})"/>）
-    /// 与扫掠判定（<see cref="SweepIntersects(Rectangle, float, float, out float)"/> / <see cref="SweepContact"/>）共用这一份插值
-    /// <br/>只读消费方推进来的线段，不碰实体；联机下两端由同输入算出同结果
+    /// 骨扫掠：刚体线段的帧间插值。高速挥动时尖端单帧可能扫过数百像素，若逐帧取点连线会形成折线多边形，也容易导致碰撞判定漏过目标。
+    /// 线段按刚体方式插值：在 <see cref="PivotFrac"/> 处取枢轴，枢轴位置走 Catmull-Rom，角度解缠后走单调三次插值（硬停处不回弹、过冲原样保留），
+    /// 长度线性插值；帧间按尖端弧长补点（<see cref="DenseStep"/>）。刀光（<see cref="BuildDense(float, List{Vector2}, List{Vector2}, List{float})"/>）
+    /// 与扫掠判定（<see cref="SweepIntersects(Rectangle, float, float, out float)"/> / <see cref="SweepContact"/>）共用同一份插值
+    /// <br/>仅读取调用方传入的线段，不依赖实体状态；联机下同输入产出同结果
     /// </summary>
     public sealed class Rig2DBoneSweep
     {
@@ -222,8 +222,8 @@ namespace InnoVault.Rigs2D.Runtime
         }
 
         /// <summary>
-        /// 最近一帧扫过的区域与一组胶囊最早的一处接触：逐条插值线段（从上一帧到本帧）测全部目标，第一条碰上的线段里取最深的目标。
-        /// 飞踹的脚、巨斧的刃一帧能走几十上百像素，只测本帧线段会从目标身上跳过去
+        /// 最近一帧扫过的区域与一组胶囊最早的一处接触：逐条插值线段（从上一帧到本帧）检测全部目标，在第一条命中的线段里取最深接触。
+        /// 用于避免高速挥动或突进时仅测当前帧线段导致穿透漏判
         /// </summary>
         /// <param name="targets">目标胶囊（世界）</param>
         /// <param name="radius">扫掠线段的胶囊半径（世界像素）</param>
@@ -276,8 +276,8 @@ namespace InnoVault.Rigs2D.Runtime
         //==================== 速度（出手 / 脱手） ====================
 
         /// <summary>
-        /// 线段上 <paramref name="frac"/> 处（0 = 尾端）最近一帧的世界速度（像素 / 帧）；历史不足两帧为零。
-        /// 掷斧脱手、甩出物体时拿它当初速度
+        /// 线段上 <paramref name="frac"/> 处（0 为尾端）最近一帧的世界速度（像素 / 帧）；历史不足两帧时返回零向量，
+        /// 可用于计算抛射体脱手时的初速度
         /// </summary>
         public Vector2 PointVelocity(float frac) {
             int n = history.Count;
@@ -346,7 +346,7 @@ namespace InnoVault.Rigs2D.Runtime
             fresh?.Add(age);
         }
 
-        /// <summary>单调三次切线（Fritsch–Carlson）：相邻两段反向的点切线归零，硬停到位不会甩出一截假回弹</summary>
+        /// <summary>单调三次切线（Fritsch–Carlson）：相邻两段反向的点切线归零，避免硬停处产生多余回弹</summary>
         private static void MonotoneSlopes(List<float> y, List<float> m) {
             m.Clear();
             int n = y.Count;

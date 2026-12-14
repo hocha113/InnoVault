@@ -93,7 +93,7 @@ namespace InnoVault.Vectors
         Square,
         /// <summary>圆头，半圆扇面</summary>
         Round,
-        /// <summary>箭头，等腰三角形，尖长由 <see cref="StrokeStyle.CapLength"/> 决定（旧 <c>ArrowheadTrailGenerator</c> 的语义）</summary>
+        /// <summary>箭头，等腰三角形，尖长由 <see cref="StrokeStyle.CapLength"/> 决定</summary>
         Arrow,
         /// <summary>
         /// 贴图印章：几何按 <see cref="Butt"/> 处理（不外延），另在端点绘制 <see cref="StrokeStyle.CapTexture"/>，
@@ -132,7 +132,7 @@ namespace InnoVault.Vectors
     {
         /// <summary>按弧长归一：t 与走过的距离成正比。SVG / Canvas 的标准语义</summary>
         ArcLength,
-        /// <summary>按点序均分：第 i 个点的 t = i / (n - 1)，与点距无关。旧 <c>Trail</c> 的语义，拖尾按"点的年龄"衰减时用它</summary>
+        /// <summary>按点序均分：第 i 个点的 t = i / (n - 1)，与点距无关，适用于拖尾按历史点序衰减的场景</summary>
         PointIndex,
     }
 
@@ -146,14 +146,12 @@ namespace InnoVault.Vectors
     }
 
     /// <summary>
-    /// 描边宽度函数。<paramref name="t"/> 为 0~1 的归一弧长（整条路径，多子路径连续计），返回该处的全宽
-    /// <br/>注意旧 <c>TrailThicknessCalculator</c> 返回的是半宽，迁移时乘 2
+    /// 描边宽度函数。<paramref name="t"/> 为 0~1 的归一弧长（整条路径，多子路径连续计），返回该处的全宽（非半宽）
     /// </summary>
     public delegate float StrokeWidthFunction(float t);
 
     /// <summary>
-    /// 描边颜色函数。<paramref name="t"/> 为归一弧长；<paramref name="side"/> 为横向坐标：0 在法线正侧（<c>normal = (-tangent.Y, tangent.X)</c>），1 在负侧，与旧 <c>Trail</c> 顶点的 v 完全一致
-    /// <br/>旧 <c>TrailColorEvaluator(Vector2 uv)</c> 迁移写法：<c>(t, side) => old(new Vector2(t, side))</c>
+    /// 描边颜色函数。<paramref name="t"/> 为归一弧长；<paramref name="side"/> 为横向坐标：0 在法线正侧（<c>normal = (-tangent.Y, tangent.X)</c>），1 在负侧
     /// </summary>
     public delegate Color StrokeColorFunction(float t, float side);
 
@@ -193,7 +191,7 @@ namespace InnoVault.Vectors
         public float Opacity { get; set; } = 1f;
         /// <summary>起点端帽（仅开放路径）</summary>
         public LineCap StartCap { get; set; } = LineCap.Butt;
-        /// <summary>终点端帽（仅开放路径）。旧 <c>Trail</c> 的箭头尖端对应 <see cref="LineCap.Arrow"/></summary>
+        /// <summary>终点端帽（仅开放路径）</summary>
         public LineCap EndCap { get; set; } = LineCap.Butt;
         /// <summary>箭头端帽的尖长；小于等于 0 时取该处全宽</summary>
         public float CapLength { get; set; }
@@ -205,7 +203,7 @@ namespace InnoVault.Vectors
         public Color? CapColor { get; set; }
         /// <summary>
         /// 每个端点印章的叠印次数（默认 1，夹紧到 <see cref="MaxCapRepeat"/>）：第 k 次（k 从 0 起）按 <see cref="CapScale"/> × <see cref="CapRepeatScale"/> 的 k 次幂缩放，
-        /// 同色同位叠印，让印章中心更亮（旧 <c>ThunderTrail</c> 两端各印两次即 <c>CapRepeat = 2</c>）
+        /// 同色同位叠印，使印章中心更亮
         /// </summary>
         public int CapRepeat { get; set; } = 1;
         /// <summary>叠印时逐次缩放的倍率（默认 0.75）；小于等于 0 时视为 1（每次同尺寸）</summary>
@@ -213,8 +211,8 @@ namespace InnoVault.Vectors
         /// <summary>终点端帽印章的尺寸倍率；为空时与 <see cref="CapScale"/> 相同。两端印章尺寸不同时用（起点与退化成单点的子路径仍用 <see cref="CapScale"/>）</summary>
         public Vector2? EndCapScale { get; set; }
         /// <summary>
-        /// 端帽印章的混合状态，**仅网格后端**生效：非空时替换端帽那次提交的 <see cref="VectorDrawOptions.Blend"/>，其余选项不变，
-        /// 用于「本体一种混合、端帽另一种」（如本体 <see cref="BlendState.NonPremultiplied"/> + 端帽 A = 0 色配 <see cref="BlendState.AlphaBlend"/> 当纯加法）；
+        /// 端帽印章的混合状态，仅网格后端生效：非空时替换端帽那次提交的 <see cref="VectorDrawOptions.Blend"/>，其余选项不变，
+        /// 用于本体与端帽采用不同混合模式的场景（如本体 <see cref="BlendState.NonPremultiplied"/> + 端帽 A = 0 色配 <see cref="BlendState.AlphaBlend"/> 当纯加法）；
         /// 像素笔后端落在调用方的批次内，改不了混合，忽略此字段
         /// </summary>
         public BlendState CapBlend { get; set; }
@@ -224,7 +222,7 @@ namespace InnoVault.Vectors
         public float MiterLimit { get; set; } = 4f;
         /// <summary><see cref="LineJoin.Averaged"/> 下半宽放大倍数的上限（默认 2：90° 转角内厚度恒定，更锐的角逐渐变薄但不掐死）</summary>
         public float AveragedLimit { get; set; } = 2f;
-        /// <summary>t 的分布方式：默认按弧长；旧 <c>Trail</c> 迁移取 <see cref="StrokeParameterization.PointIndex"/></summary>
+        /// <summary>t 的分布方式，默认按弧长</summary>
         public StrokeParameterization Parameterization { get; set; } = StrokeParameterization.ArcLength;
         /// <summary>弧长窗口起点（0~1），只描出 <c>[From, To]</c> 这一段，用于逐笔揭示</summary>
         public float From { get; set; } = 0f;
@@ -236,10 +234,10 @@ namespace InnoVault.Vectors
         public float TileLength { get; set; } = 64f;
         /// <summary>加在 u 上的偏移，递增即可让贴图沿路径流动</summary>
         public float UvOffset { get; set; }
-        /// <summary>交换两侧的 v（0↔1），<see cref="ColorFunction"/> 收到的 <c>side</c> 随之交换；与旧 <c>Trail.SetFlipState</c> 同义（旧实现把翻转后的 uv 一并交给颜色函数）</summary>
+        /// <summary>交换两侧的 v（0↔1），<see cref="ColorFunction"/> 收到的 <c>side</c> 随之交换</summary>
         public bool FlipV { get; set; }
         /// <summary>
-        /// 虚线模式：交替的「实 / 空」弧长（输出空间单位），与 SVG <c>stroke-dasharray</c> 同义，奇数个元素自动首尾拼接成偶数周期；
+        /// 虚线模式：交替的实线与空白弧长（输出空间单位），与 SVG <c>stroke-dasharray</c> 同义，奇数个元素自动首尾拼接成偶数周期；
         /// 为空或总和 ≤ 0 时为实线。虚线路径一律按开放路径处理（闭合路径的回合段也参与切分）
         /// </summary>
         public float[] Dash { get; set; }

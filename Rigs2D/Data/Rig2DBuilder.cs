@@ -8,7 +8,7 @@ namespace InnoVault.Rigs2D.Data
     /// <summary>
     /// 代码优先的骨架定义构建器
     /// <br/>链式声明骨骼、贴图件与求解器，<see cref="Build"/> 产出已 <see cref="Rig2DDefinition.Resolve"/> 的定义；
-    /// 需要落盘时用 <see cref="Rig2DJson.ToJsonText"/> 导出，之后就能改 JSON 热重载调参
+    /// 需要保存到文件时用 <see cref="Rig2DJson.ToJsonText"/> 导出，之后即可修改 JSON 并热重载调参
     /// </summary>
     /// <example>
     /// <code>
@@ -95,7 +95,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         /// <param name="bone">所挂骨骼</param>
         /// <param name="texture">贴图路径（模组相对，无扩展名）</param>
-        /// <param name="proximal">贴图内钉在骨骼近端的像素</param>
+        /// <param name="proximal">贴图内对齐到骨骼近端的像素</param>
         /// <param name="axis">贴图内在骨轴角（弧度）</param>
         /// <param name="layer">层序</param>
         /// <param name="name">件名（缺省用骨骼名）</param>
@@ -113,7 +113,7 @@ namespace InnoVault.Rigs2D.Data
         }
 
         /// <summary>
-        /// 用"远端像素"声明贴图件，轴角与轴长自动反推
+        /// 用远端像素声明贴图件，自动反推轴角与轴长
         /// </summary>
         public Rig2DBuilder PieceByDistal(string bone, string texture, Vector2 proximal, Vector2 distal, int layer = 0, string name = null) {
             Piece(bone, texture, proximal, 0f, layer, name);
@@ -166,7 +166,7 @@ namespace InnoVault.Rigs2D.Data
         }
 
         /// <summary>
-        /// 把最近一件贴图设为关节盖件：钉在 <paramref name="bone2"/> 的近端，轴向取所挂骨与它的角平分线，按弯角放大
+        /// 将最近一件贴图设为关节盖件：定位在 <paramref name="bone2"/> 的近端，轴向取所挂骨与它的角平分线，并按弯角放大
         /// </summary>
         public Rig2DBuilder JointCap(string bone2, float weight = 0.5f, float bendScale = 0f) {
             Piece2DDef p = RequirePiece();

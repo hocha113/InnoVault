@@ -2,7 +2,7 @@ namespace InnoVault.PRT
 {
     /// <summary>
     /// PRT粒子的渲染层级枚举每一项对应 <see cref="RenderHandles.RenderHandle"/> 系统中的一个绘制阶段
-    /// 决定粒子在屏幕"什么时候"被画，与决定混合方式的 <see cref="PRTDrawModeEnum"/> 正交
+    /// 决定粒子在哪个绘制阶段渲染，与决定混合方式的 <see cref="PRTDrawModeEnum"/> 正交
     /// 默认值为 <see cref="BeforeInfernoRings"/>
     /// </summary>
     public enum PRTRenderLayer

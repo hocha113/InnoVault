@@ -10,7 +10,7 @@ namespace InnoVault.Scenarios
     /// 锚点组件：一组具名点位（物块坐标，玩家站在这一格上方），只在所属舞台里有效<br/>
     /// 用途：经 <see cref="ScenarioDirector.Travel(VaultScenario, string, Action{VaultScenario})"/> 进入舞台时的落点、
     /// <see cref="ScenarioRules.RecallAnchor"/> / <see cref="ScenarioRules.RespawnAnchor"/>、区域约束的传回点<br/>
-    /// 可以在 Compose 里写死（集合初始化器），也可以在生成步骤里经 <see cref="Set"/> 写入：长期保存的舞台会把生成期间写入的锚点
+    /// 可以在 Compose 里静态声明（集合初始化器），也可以在生成步骤里经 <see cref="Set"/> 写入：长期保存的舞台会把生成期间写入的锚点
     /// 与舞台文件存在一起，之后每次进入都读回来。锚点名不区分大小写。挂了它的场景不能放在会话层
     /// </summary>
     public class ScenarioAnchors : ScenarioComponent, IEnumerable<KeyValuePair<string, Point>>

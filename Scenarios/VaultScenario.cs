@@ -7,17 +7,13 @@ using Terraria.ModLoader;
 namespace InnoVault.Scenarios
 {
     /// <summary>
-    /// 场景基类，InnoVault 场景框架的根概念。游戏由一个个场景组合而成：场景可以拥有一整块舞台
-    /// （挂一个 <see cref="ScenarioStage"/> 组件），可以只作用于当前舞台里的一片区域（挂一个 <see cref="ScenarioArea"/>），
-    /// 也可以不占空间，只是叠加在当前舞台上的一段玩法<br/>
-    /// 一个场景实例是一棵<b>节点树</b>：Compose 里挂上的节点（<see cref="ScenarioNode"/>）可以再带子节点，挂在区域下面的节点只在那片区域里生效；
-    /// 子场景是挂在它下面的另一棵树。所有处于激活中的场景合起来就是场景树，由 <see cref="ScenarioDirector"/> 管理<br/>
-    /// tML 加载出的那个对象是<b>场景模板</b>，只用于查询与创建实例，永远不会被激活；
-    /// 每次激活都会新建一个<b>场景实例</b>，所以写在字段里的状态天然只属于这一次激活<br/>
-    /// 进入、离开与查询都经 <see cref="ScenarioDirector"/><br/>
-    /// 多人模式下场景树由服务器裁决，每个客户端上有一份同样的实例，所有钩子在每一端都会执行：只该发生一次的事先判断 <see cref="IsAuthority"/>。
-    /// 要让其他端也拿到的激活参数写在标了 <see cref="SyncVarAttribute"/> 的成员里（它们在 Compose 之前套用），其余运行状态经
-    /// <see cref="SendExtraData"/> 与 <see cref="NetUpdate"/> 同步
+    /// 场景基类，InnoVault 场景框架的核心类型。场景可挂载 <see cref="ScenarioStage"/> 拥有独立舞台，
+    /// 也可挂载 <see cref="ScenarioArea"/> 仅作用于当前舞台中的指定区域，或不占空间作为叠加玩法存在<br/>
+    /// 每个场景实例维护一棵节点树：Compose 中挂载的 <see cref="ScenarioNode"/> 支持嵌套子节点，挂在区域节点下的子节点仅在该区域内生效；
+    /// 子场景挂在父场景下形成层级关系，所有激活中的场景由 <see cref="ScenarioDirector"/> 统一管理<br/>
+    /// tML 自动加载的对象是场景模板，仅用于查询与创建实例，不会被激活；每次激活均会创建新的场景实例，成员字段天然隔离<br/>
+    /// 多人模式下场景树由服务器权威维护，各客户端持有镜像实例，所有钩子在每端都会执行：仅应执行一次的逻辑需判断 <see cref="IsAuthority"/>。
+    /// 需要跨端同步的激活参数应标注 <see cref="SyncVarAttribute"/>（在 Compose 前应用），其余运行状态通过 <see cref="SendExtraData"/> 与 <see cref="NetUpdate"/> 同步
     /// </summary>
     public abstract partial class VaultScenario : VaultType<VaultScenario>
     {
@@ -122,18 +118,17 @@ namespace InnoVault.Scenarios
         protected virtual bool CanActivate(ScenarioTransition transition) => true;
 
         /// <summary>
-        /// 作为换舞台的目标：旧舞台即将停用、尚未存盘时调用，此刻旧舞台还完整地在内存里（每一端各一次，主线程）。
-        /// 要趁旧舞台还在时做的准备放在这里，例如按主世界的进度定下这次进入的档位、给主世界里的入口收尾；
-        /// 之后依次是旧舞台的停用、舞台切换、本场景的 OnActivate。多人客户端没赶上离场通知时不调用
+        /// 作为换舞台目标时，在旧舞台停用与保存前调用（各端主线程执行），此时旧舞台仍在内存中。
+        /// 适合读取旧舞台状态以决定本次进入参数或清理主世界入口；多人客户端错过离场通知时不调用
         /// </summary>
-        /// <param name="transition">这次换舞台，<see cref="ScenarioTransition.From"/> 是即将离开的舞台场景</param>
+        /// <param name="transition">本次换舞台转场，<see cref="ScenarioTransition.From"/> 为即将离开的舞台场景</param>
         protected virtual void OnApproach(ScenarioTransition transition) { }
 
         /// <summary>
-        /// 激活时调用，组件的 OnActivate 已经执行。经换舞台进入的舞台场景此时舞台已读入、玩家尚未出生，运行在读档线程上，
-        /// 只做数据与世界状态的工作；换舞台的数据包在这里读取。会话开始时的根场景例外：它在玩家出生之后、主线程上激活<br/>
-        /// 多人模式下每一端各调用一次：服务器在读完舞台之后（主线程，此时玩家都还在路上），客户端在出生于这块舞台并收到服务器的场景树之后（主线程）。
-        /// 数据包不经网络传输，每一端读到的是这一端自己的停用钩子写下的内容；世界状态由服务器改，客户端经原版的同步拿到
+        /// 激活时调用，晚于各节点的 OnActivate。换舞台进入的舞台场景此时已读入世界、玩家尚未出生，单人运行在读档线程，适合处理数据与世界状态并读取转场数据包；
+        /// 会话开始时的根场景例外，在玩家出生后于主线程激活<br/>
+        /// 多人模式下每端各调用一次：服务器在读完舞台后于主线程调用，客户端在出生并收到场景树快照后于主线程调用。
+        /// 转场数据包中由服务器写入的键会随快照同步给客户端，世界状态改动由服务器写入并通过原版进服同步下发
         /// </summary>
         /// <param name="transition">引起这次激活的转场</param>
         protected virtual void OnActivate(ScenarioTransition transition) { }
@@ -201,8 +196,8 @@ namespace InnoVault.Scenarios
         }
 
         /// <summary>
-        /// 成批开关某个分组里的节点（<see cref="ScenarioNode.Enabled"/>），返回状态发生变化的节点数。适合按阶段切换一组规则、区域与镜头；
-        /// 多人模式下在裁决端调用，结果随场景的网络状态同步
+        /// 批量开关指定分组内的节点（<see cref="ScenarioNode.Enabled"/>），返回状态发生变化的节点数，适用于按阶段切换一组规则、区域与镜头；
+        /// 多人模式下应在权威端调用，变更会随场景网络状态同步
         /// </summary>
         /// <param name="group">分组名</param>
         /// <param name="enabled">要设成的状态</param>
@@ -320,7 +315,7 @@ namespace InnoVault.Scenarios
             Composed = true;
         }
 
-        //按类型取第一个启用着的节点：幕布、加载画面、演出挂点这类“取一个来用”的节点，停用的等于没挂
+        //按类型取第一个启用的节点：幕布、加载画面、演出挂点这类单值节点，停用视作未配置
         internal T FindEnabled<T>() where T : ScenarioNode {
             IReadOnlyList<ScenarioNode> nodes = AllNodes;
             for (int i = 0; i < nodes.Count; i++) {
@@ -352,7 +347,7 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //节点的开关变了：处于激活中时让导演层重建合成快照，并在裁决端排一次网络同步
+        //节点开关变化时：若场景处于激活中，重建运行时快照并在权威端标记网络同步
         internal void NotifyNodeToggled() {
             if (Status == ScenarioStatus.Active) {
                 ScenarioDirector.NodeToggled(this);

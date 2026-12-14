@@ -9,7 +9,7 @@ namespace InnoVault.Vectors
     {
         /// <summary>路径空间（变换前的形状自身坐标），随形状一起移动缩放。SVG 渐变的语义</summary>
         Path,
-        /// <summary>输出空间（世界 / 屏幕 / UI 坐标），渐变钉在画面上不随形状走</summary>
+        /// <summary>输出空间（世界 / 屏幕 / UI 坐标），渐变固定在输出坐标系上，不随形状移动</summary>
         Output,
     }
 
@@ -52,7 +52,7 @@ namespace InnoVault.Vectors
         public abstract Color Evaluate(Vector2 position);
     }
 
-    /// <summary>纯色画笔（用于把「颜色」当作画笔传递的场合，例如 SVG 文档的统一接口）</summary>
+    /// <summary>纯色画笔（用于将纯色作为画笔传递的场合，例如 SVG 文档的统一接口）</summary>
     public sealed class SolidPaint : VectorPaint
     {
         /// <summary>颜色</summary>

@@ -33,8 +33,7 @@ namespace InnoVault.BehaviorTrees
     }
 
     /// <summary>
-    /// 条件叶：把一个谓词包装成"成功 = 返回 Success / 失败 = 返回 Failure"的叶节点<br/>
-    /// 适合做"组合树"中的"分支判定"，搭配<see cref="Sequence{TContext}"/>使用
+    /// 条件叶节点：条件为真返回 <see cref="BTStatus.Success"/>，为假返回 <see cref="BTStatus.Failure"/>，常配合 <see cref="Sequence{TContext}"/> 做分支判断
     /// </summary>
     public sealed class ConditionLeaf<TContext> : BTNode<TContext>
     {

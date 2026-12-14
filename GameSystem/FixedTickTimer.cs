@@ -33,8 +33,8 @@ namespace InnoVault.GameSystem
         }
 
         /// <summary>
-        /// 消费自上次调用以来的真实时间并累积到内部计时器<br/>
-        /// 之后应在循环中调用 <see cref="Tick"/> 来逐步消费累积的逻辑帧
+        /// 采样自上次调用以来的经过时间并累积到内部计时器<br/>
+        /// 之后应在循环中调用 <see cref="Tick"/> 来逐步消耗累积的逻辑帧
         /// </summary>
         public void Update() {
             double elapsed = _stopwatch.Elapsed.TotalSeconds;
@@ -48,8 +48,8 @@ namespace InnoVault.GameSystem
         }
 
         /// <summary>
-        /// 尝试消费一个固定步长的逻辑帧<br/>
-        /// 如果累积时间足够，消费一帧并返回 <see langword="true"/>，否则返回 <see langword="false"/><br/>
+        /// 尝试推进一个固定步长的逻辑帧<br/>
+        /// 如果累积时间足够，扣除一帧时间并返回 <see langword="true"/>，否则返回 <see langword="false"/><br/>
         /// 典型使用方式：
         /// <code>
         /// timer.Update();
@@ -58,7 +58,7 @@ namespace InnoVault.GameSystem
         /// }
         /// </code>
         /// </summary>
-        /// <returns>如果消费了一帧返回 <see langword="true"/>，否则返回 <see langword="false"/></returns>
+        /// <returns>如果推进了一帧返回 <see langword="true"/>，否则返回 <see langword="false"/></returns>
         public bool Tick() {
             if (_accumulator >= FixedDeltaTime) {
                 _accumulator -= FixedDeltaTime;

@@ -23,7 +23,7 @@ namespace InnoVault.DataModules
             }
         }
 
-        /// <summary>若尚未构建则立即构建（懒触发兜底）</summary>
+        /// <summary>若尚未构建则立即构建（延迟初始化）</summary>
         public static void EnsureBuilt() {
             if (!_built) {
                 Build();

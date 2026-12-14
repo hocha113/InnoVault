@@ -146,9 +146,9 @@ namespace InnoVault.Scenarios
             }
         }
 
-        //单人：复活落点规则是“回主世界”或“换到另一块舞台”时，复活倒计时走完就直接换舞台，角色到了那边再复活，不在原地先站起来一次。
-        //这个钩子在原版递减倒计时之前执行：换舞台开始后把倒计时停住，角色保持倒下直到被带走；发起不了时不拦，原版照常复活，落点规则在复活之后再试一次。
-        //多人下换舞台要经服务器裁决，仍然是原地复活之后由落点规则发请求
+        //单人：复活落点规则为回主世界或换到另一块舞台时，复活倒计时归零前直接发起切换，角色在目标舞台复活，不在原地先复活一次。
+        //此钩子在原版递减倒计时之前执行：换舞台开始后维持倒计时不变，直到离场；若切换被拒绝则放行原版复活，再由落点规则重试。
+        //多人模式下换舞台需经服务器审核，仍先原地复活再由落点规则发请求
         public override void UpdateDead() {
             if (Main.netMode != NetmodeID.SinglePlayer || Player.whoAmI != Main.myPlayer || Player.respawnTimer > 2
                 || Player.difficulty == PlayerDifficultyID.Hardcore || !ScenarioDirector.InSession) {

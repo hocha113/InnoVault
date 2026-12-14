@@ -5,8 +5,7 @@ using Terraria.ModLoader.IO;
 namespace InnoVault.Narrative.Progress
 {
     /// <summary>
-    /// 一个响应式叙事事件。取代旧实现把多种事件挤进一个 int 位域的做法，<br/>
-    /// 让事件携带类型、负载、入队时间，从而可被结构化保存、过期与按需消费
+    /// 一个响应式叙事事件，携带类型、负载与入队/过期时间，便于结构化保存与按需读取
     /// </summary>
     public readonly record struct NarrativeEvent(string Type, int Payload, int EnqueuedTick, int ExpireTick)
     {
@@ -15,8 +14,8 @@ namespace InnoVault.Narrative.Progress
     }
 
     /// <summary>
-    /// 响应式事件队列。例如"击败某 Boss / 进入某环境"产生事件入队，<br/>
-    /// 待玩家打开对应对话时再消费，支持过期清理与存档
+    /// 响应式事件队列，用于缓存击败 Boss 或进入特定环境等触发事件，<br/>
+    /// 待玩家打开对应对话时再取出处理，支持过期清理与存档
     /// </summary>
     public sealed class NarrativeEventQueue
     {
@@ -59,7 +58,7 @@ namespace InnoVault.Narrative.Progress
         /// <summary>是否存在指定类型的事件</summary>
         public bool Contains(string type) => _events.Any(e => e.Type == type);
 
-        /// <summary>消费（移除）所有指定类型的事件，返回移除数量</summary>
+        /// <summary>移除所有指定类型的事件，返回移除数量</summary>
         public int Consume(string type) => _events.RemoveAll(e => e.Type == type);
 
         /// <summary>清除已过期的事件</summary>

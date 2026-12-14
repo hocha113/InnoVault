@@ -21,9 +21,11 @@ namespace InnoVault.Models3D.Runtime
         public Color DiffuseColor { get; set; } = Color.White;
         /// <summary>
         /// 材质不透明度
-        /// <br/>小于 1 时实例会进入透明绘制桶
+        /// <br/>小于 1 时使用该材质的网格会进入透明绘制桶
         /// </summary>
         public float Opacity { get; set; } = 1f;
+        /// <summary>贴图或着色器含透明区域时，可单独让该材质走透明路径。</summary>
+        public bool ForceTransparent { get; set; }
         /// <summary>
         /// 漫反射贴图路径
         /// <br/>保留导入解析后的模组内相对路径，未声明贴图时为空
@@ -42,7 +44,7 @@ namespace InnoVault.Models3D.Runtime
 
         /// <summary>
         /// 材质级 Effect 覆盖
-        /// <br/>实例未指定 Effect 时生效，参数填写由调用方负责
+        /// <br/>实例未指定 Effect 且实例提供者未返回 Effect 时生效，参数填写由调用方负责
         /// </summary>
         public Effect Effect { get; set; }
         /// <summary>
@@ -78,6 +80,13 @@ namespace InnoVault.Models3D.Runtime
         /// <param name="name">材质名称</param>
         public Model3DMaterial(string name) {
             Name = name ?? string.Empty;
+        }
+
+        /// <summary>复制材质和状态覆盖配置。GPU 资源、Provider 和委托引用不复制。</summary>
+        public Model3DMaterial Clone() {
+            var copy = (Model3DMaterial)MemberwiseClone();
+            copy.RenderStateOverride = RenderStateOverride?.Clone();
+            return copy;
         }
     }
 }

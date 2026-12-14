@@ -11,15 +11,15 @@ namespace InnoVault.Rigs2D.Physics
     public static partial class Rig2DContactFields
     {
         /// <summary>
-        /// 完整物块格（小体型、会被头顶岩壁挡住的刚体）：实心物块全挡，平台只挡从上面来的（<paramref name="platforms"/>）。
-        /// 斜面与半砖按整格算
+        /// 完整物块格（会被头顶岩壁挡住的刚体）：实心物块四面阻挡，平台仅从上方阻挡（<paramref name="platforms"/>）。
+        /// 斜面与半砖按整格计算
         /// </summary>
         public static Rig2DContactField Tiles(bool platforms = true)
             => TileGrid(SolidTile, 16f, platforms ? PlatformTile : null);
 
         /// <summary>
-        /// 只认顶面的地表（巨物、虚体）：每列只取「上方一格不是实心」的那层地面，参考高度在圆顶之上，
-        /// 所以身体穿过头顶的岩层不会被卡住，只会落在脚下真正露天（或洞穴地面）的那层上。斜面与半砖取精确顶面高度
+        /// 仅检测顶面的地表场（适用于可穿墙或忽略头顶障碍的大型刚体）：每列仅取上方一格非实心的顶面层，参考高度在圆顶之上，
+        /// 穿过头顶岩层时不会被卡住，仅落于脚下表面。斜面与半砖取精确顶面高度
         /// </summary>
         /// <param name="lookUp">参考高度在圆顶之上的余量（像素）</param>
         /// <param name="maxScan">每列向下找地面的最大距离（像素）</param>
@@ -92,7 +92,7 @@ namespace InnoVault.Rigs2D.Physics
             return t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
         }
 
-        //上方这一格会不会把"顶面"盖住：完整实心格（非半砖、非底斜）才算盖住
+        //检查上方一格是否为完整实心格（非半砖、非底斜），完整实心格会遮挡顶面
         private static bool SolidFull(int tx, int ty) {
             if (!SolidTile(tx, ty)) {
                 return false;

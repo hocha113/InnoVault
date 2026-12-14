@@ -111,7 +111,7 @@ namespace InnoVault.Narrative.Presentation.Choices
             }
         }
 
-        /// <summary>处理滚动、悬停与选项点击，consumer 可覆写以扩展输入逻辑</summary>
+        /// <summary>处理滚动、悬停与选项点击，子类可覆写以扩展输入逻辑</summary>
         protected virtual void HandleInput(NarrativeSession session) {
             Point mouse = new(Main.mouseX, Main.mouseY);
             bool overPanel = Layout.PanelRect.Contains(mouse);

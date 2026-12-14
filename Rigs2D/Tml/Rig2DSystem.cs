@@ -171,7 +171,7 @@ namespace InnoVault.Rigs2D.Runtime
 
         private static bool TryReload(Watch w, bool force) {
             if (w.File == null) {
-                //登记时源文件还不存在：再探一次（可能是后来才落盘的导出）
+                //登记时源文件尚不存在，重新探测一次（可能后来才写入磁盘）
                 w.File = ResolveSourceFile(w.Asset.Mod, w.Asset.SourcePath);
                 if (w.File == null) {
                     return false;

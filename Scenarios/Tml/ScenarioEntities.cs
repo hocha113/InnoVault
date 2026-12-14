@@ -49,7 +49,7 @@ namespace InnoVault.Scenarios
 
         public override void ReceiveExtraAI(NPC npc, BitReader bitReader, BinaryReader binaryReader) {
             int id = bitReader.ReadBit() ? binaryReader.Read7BitEncodedInt() : 0;
-            //归属只由服务器说了算
+            //归属仅以服务器同步为准
             if (Main.netMode != NetmodeID.MultiplayerClient) {
                 return;
             }
@@ -83,7 +83,7 @@ namespace InnoVault.Scenarios
             return owner?.Status is ScenarioStatus.Activating or ScenarioStatus.Active ? owner : null;
         }
 
-        //场景停用完毕时由导演层经平台接缝调用，每一端都会到这里。
+        //场景停用完毕时由导演层经平台桥接回调，每端均会调用。
         //换舞台途中不碰实体：单人与客户端在菜单里，世界已经卸载；服务器马上就要清空整个世界。
         //多人下 NPC 与 Actor 由服务器清除后同步，弹幕由生成它的那一端清除后同步
         internal static void CleanUp(VaultScenario scenario) {

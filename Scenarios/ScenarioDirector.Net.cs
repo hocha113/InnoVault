@@ -41,27 +41,27 @@ namespace InnoVault.Scenarios
         TravelArrived,
         //服务器 → 客户端：拉开幕布
         TravelOpen,
-        //服务器 → 随换舞台抵达的客户端：这次转场的数据包，紧跟其后的快照激活新舞台场景时读到的就是裁决端写下的内容
+        //服务器 → 随换舞台抵达的客户端：本次转场的数据包，紧随其后的快照激活新舞台时可读取权威端写入的内容
         TravelPayload,
     }
 
     public static partial class ScenarioDirector
     {
-        //服务器等客户端合上幕布的宽限帧数（在离场演出超时与幕布合上帧数之外）
+        //服务器等待客户端合上幕布的宽限帧数（在离场演出超时与合幕帧数之外）
         private const int DepartureGraceFrames = 180;
-        //服务器等客户端抵达新舞台的最长帧数，超时后不再等，幕布照常拉开
+        //服务器等待客户端抵达新舞台的超时帧数，超时后直接拉开幕布
         private const int ArrivalTimeoutFrames = 1800;
-        //客户端等不到服务器的下一步时自行放弃的帧数
+        //客户端等待服务器下一步通知的超时帧数
         private const int ClientStallFrames = 3600;
-        //客户端等落点所在区块到齐的最长帧数
+        //客户端等待落点所在区块加载完成的超时帧数
         private const int LandingWaitFrames = 600;
-        //一个实例的网络状态上限：快照开头最多带两段，连包头必须放得进一个 65535 字节的包
+        //单个实例的网络状态字节上限：快照消息最多包含两段状态，连同包头须控制在 65535 字节以内
         private const int MaxBlobLength = 30000;
         private const int MaxKeyLength = 256;
         private const int MaxDetailLength = 512;
-        //转场数据包下发给客户端时的上限：独占一个包，连包头放得进 65535 字节
+        //下发给客户端的转场数据包字节上限：独占单包，连同包头须控制在 65535 字节以内
         private const int MaxPayloadLength = 60000;
-        //框架自己写进数据包的键都带这个前缀，只在裁决端使用，不下发
+        //框架内部使用的转场数据包键前缀，仅在权威端有效，不下发给客户端
         internal const string ReservedPayloadPrefix = "InnoVault:";
 
         private const byte SnapshotPendingTravel = 1;
@@ -100,7 +100,7 @@ namespace InnoVault.Scenarios
         private static byte[] _incomingPayload;
 
         /// <summary>
-        /// 当前端是否对场景树有裁决权：单人与服务器为真，多人客户端为假。只该发生一次的玩法逻辑（生成 NPC、改写物块）放在它为真的一端
+        /// 当前端是否具备场景树权威：单人与服务器为真，多人客户端为假。仅应执行一次的玩法逻辑（如生成 NPC、改写物块）应放在权威端
         /// </summary>
         public static bool IsAuthority => ScenarioPlatform.IsAuthority;
 
@@ -116,10 +116,10 @@ namespace InnoVault.Scenarios
             => netId != 0 && _byNetId.TryGetValue(netId, out VaultScenario instance) ? instance : null;
 
         /// <summary>
-        /// （服务器）照原样执行一个客户端请求，不再经过裁决钩子。用于投票、确认这类门阀：在裁决钩子里拒绝并留下请求对象，
-        /// 条件满足后调用这里。请求里的参数会套用到一个新建的实例上，此刻的合法性（父场景是否还在、是否正在换舞台）重新校验
+        /// （服务器）直接执行一个客户端请求，跳过授权钩子。用于投票或确认场景：在授权钩子中拒绝并暂存该请求对象，
+        /// 条件满足后调用此方法执行。请求参数会重新应用到新实例，并按当前状态重新校验合法性
         /// </summary>
-        /// <param name="request">裁决钩子收到的请求对象</param>
+        /// <param name="request">授权钩子收到的请求对象</param>
         public static ScenarioResult Execute(ScenarioRequest request) {
             if (request == null) {
                 return Reject(ScenarioRejectReason.NotRegistered, "request is null");
@@ -300,7 +300,7 @@ namespace InnoVault.Scenarios
             return text;
         }
 
-        //数据包里下发给客户端的部分：框架自己的键只在裁决端用，不发。写不出来或超限时整个不发，客户端读到的就只有它自己写的内容
+        //过滤出需要下发给客户端的数据包键值：框架保留前缀仅限权威端使用；序列化失败或超限时放弃下发
         private static byte[] CapturePayload(ScenarioTransition transition) {
             try {
                 TagCompound shared = null;
@@ -517,7 +517,7 @@ namespace InnoVault.Scenarios
             bool hasLanding = traveler && _lastTravel != null
                 && ScenarioPlatform.StageBackend != null && ScenarioPlatform.StageBackend.TryResolveLanding(_lastTravel, out landing);
 
-            //随换舞台抵达的客户端先拿到这次转场的数据包：紧跟着的快照会激活新舞台场景，那时钩子读到的就是裁决端写下的内容
+            //随换舞台抵达的客户端先接收转场数据包，以便紧随其后的快照激活新舞台时读取到权威端写入的值
             if (traveler && _lastTravel != null) {
                 byte[] payload = CapturePayload(_lastTravel);
                 if (payload.Length > 0) {
@@ -667,13 +667,13 @@ namespace InnoVault.Scenarios
                 instance => Authorize(new ScenarioRequest(ScenarioRequestKind.Travel, template, instance, null, leaving, anchor, sender, arguments)));
         }
 
-        //裁决钩子：请求涉及的实例，换舞台时再问将被离开的那块舞台，然后是各个全局钩子。钩子抛异常按拒绝处理。返回空表示放行
+        //授权钩子依次询问目标实例、即将离开的舞台实例（仅换舞台请求）以及全局钩子；钩子抛异常按拒绝处理。返回空表示允许
         private static ScenarioResult? Authorize(ScenarioRequest request) {
             VaultScenario instance = request.Instance;
             if (!Guard(instance, "AuthorizeRequest", () => instance.InvokeAuthorize(request), false)) {
                 return Reject(ScenarioRejectReason.Unauthorized, $"{instance.Key} refused the request");
             }
-            //回主世界的目标是框架自己的根场景，消费者没法重写它：要不要放人走，只有被离开的舞台自己清楚
+            //回主世界的目标是内置 RootScenario，调用方无法重写它，是否允许离开由当前舞台自行决定
             VaultScenario leaving = request.From;
             if (leaving != null && !ReferenceEquals(leaving, instance) && leaving.Status == ScenarioStatus.Active
                 && !Guard(leaving, "AuthorizeRequest", () => leaving.InvokeAuthorize(request), false)) {

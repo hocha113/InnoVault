@@ -5,8 +5,7 @@ using System.Collections.Generic;
 namespace InnoVault.BehaviorTrees
 {
     /// <summary>
-    /// 行为树构建器入口。提供基于"栈"的<see cref="BehaviorTreeBuilder{TContext}"/>，<br/>
-    /// 复合节点 / 装饰节点必须以 <c>.End()</c> 闭合，保证树结构在编译期可被栈检查
+    /// 行为树构建器入口。复合节点与装饰节点均须以 <c>.End()</c> 配对闭合
     /// </summary>
     public static class BehaviorTreeBuilder
     {
@@ -28,12 +27,12 @@ namespace InnoVault.BehaviorTrees
     ///     .Build();
     /// </code>
     /// 装饰节点（<see cref="Inverter"/>/<see cref="Repeat"/>/<see cref="Cooldown"/>/<see cref="Gate"/>/<see cref="TimeLimit"/>/<see cref="AlwaysSucceed"/>/<see cref="AlwaysFail"/>）<br/>
-    /// 与复合节点一样，<b>必须</b>由配对的<see cref="End"/>闭合，避免出现"再加一个节点"实际上落到外层错位的隐藏问题
+    /// 与复合节点一样，均须以配对的 <see cref="End"/> 闭合，避免后续节点误挂到错误层级
     /// </summary>
     /// <typeparam name="TContext">行为树上下文类型</typeparam>
     public sealed class BehaviorTreeBuilder<TContext>
     {
-        //同时承载"复合节点的待挂载子"与"装饰节点等待 SetChild 的一个空槽"
+        //保存尚未闭合的复合节点与装饰节点
         private readonly Stack<BTNode<TContext>> _open = new();
         private BTNode<TContext> _root;
 
@@ -168,14 +167,13 @@ namespace InnoVault.BehaviorTrees
                     break;
                 case BTDecorator<TContext> dec:
                     if (dec.HasChild) {
-                        //装饰节点只能持有一个子；走到这里说明用户在第一个子之后又往同一作用域加了第二个节点
-                        //这与"忘记 .End()"难以区分，直接报错比静默把第二个节点丢失或挂错位置更安全
+                        //装饰节点只能持有一个子节点，重复挂载多半是漏调了 .End()，直接抛错避免静默挂错层级
                         throw new InvalidOperationException(
                             $"BehaviorTreeBuilder: decorator {dec.GetType().Name} already has a child. " +
                             "Did you forget to call .End() to close the decorator before attaching the next node?");
                     }
                     dec.SetChild(node);
-                    //装饰节点不自动弹出——与复合节点保持一致，等待显式 .End() 闭合
+                    //装饰节点与复合节点一致，等待显式 .End() 弹出
                     break;
                 default:
                     throw new InvalidOperationException($"Unexpected open node type: {top.GetType().FullName}");

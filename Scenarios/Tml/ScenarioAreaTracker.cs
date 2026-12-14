@@ -77,7 +77,7 @@ namespace InnoVault.Scenarios
                 } catch (Exception ex) {
                     ScenarioPlatform.Error($"Scenario.{scenario?.Key}.OnPlayerExit", $"[Scenarios] {scenario?.Key} OnPlayerExit threw: {ex}");
                 }
-                //离开即停用：由裁决端决定，等最后一个玩家也离开之后才停用
+                //离开即停用：仅由权威端执行，且等待区域内最后一个玩家离开后才停用
                 if (area.ExitBehavior == ScenarioAreaExit.Deactivate && scenario?.Status == ScenarioStatus.Active
                     && ScenarioDirector.IsAuthority && !area.AnyEngaged) {
                     ScenarioResult result = ScenarioDirector.Deactivate(scenario);

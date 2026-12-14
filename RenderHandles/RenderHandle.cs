@@ -50,18 +50,18 @@ namespace InnoVault.RenderHandles
         /// </summary>
         public virtual int ScreenSlot => 0;
         /// <summary>
-        /// 绘制总闸。为 <see langword="false"/> 时 <see cref="RenderHandleLoader"/> 跳过本实例的全部绘制阶段，
-        /// 连 try/catch 与虚调用都不进入；<see cref="UpdateBySystem"/>、<see cref="OnResolutionChanged"/>
+        /// 绘制总开关。为 <see langword="false"/> 时 <see cref="RenderHandleLoader"/> 跳过本实例的全部绘制阶段，
+        /// 不进入 try/catch 与虚调用；<see cref="UpdateBySystem"/>、<see cref="OnResolutionChanged"/>
         /// 与世界钩子照常运行，便于实例在逻辑侧自行开关<br/>
-        /// 默认 <see langword="true"/>，与旧行为一致
+        /// 默认 <see langword="true"/>
         /// </summary>
         public virtual bool Active => true;
         /// <summary>
         /// 玩家层阶段（<see cref="DrawBeforePlayers"/> / <see cref="DrawAfterPlayers"/>）响应哪几轮触发<br/>
         /// 原版每帧调用两次 <c>DrawPlayers</c>：先画 <c>isLockedToATile</c> 的玩家（<see cref="PlayerDrawPass.BehindNPCs"/>），
         /// 弹幕之后再画其余玩家（<see cref="PlayerDrawPass.AfterProjectiles"/>）。
-        /// 默认 <see cref="PlayerDrawPass.Both"/> 与旧行为一致，每帧触发两次；
-        /// 只想每帧画一次、且落在弹幕之上时返回 <see cref="PlayerDrawPass.AfterProjectiles"/>
+        /// 默认为 <see cref="PlayerDrawPass.Both"/>（每帧触发两次）；
+        /// 仅需每帧绘制一次且位于弹幕之上时返回 <see cref="PlayerDrawPass.AfterProjectiles"/>
         /// </summary>
         public virtual PlayerDrawPass PlayerDrawPasses => PlayerDrawPass.Both;
         /// <summary>
@@ -337,7 +337,7 @@ namespace InnoVault.RenderHandles
 
         /// <summary>
         /// 实体绘制结束后的回调，可以在此绘制额外效果<br/>
-        /// 遗留重载，与四参重载同一时机、先于它调用，继续保留兼容；新代码优先使用
+        /// 兼容保留的重载，与四参重载在同一时机且先于其调用；新代码建议使用
         /// <see cref="EndEntityDraw(SpriteBatch, Main, GraphicsDevice, RenderTarget2D)"/> 或 <see cref="DrawAfterEntities"/><br/>
         /// 此函数在调用时不会自动设置画布，需要自行管理 SpriteBatch 的状态，返回前必须结束
         /// </summary>

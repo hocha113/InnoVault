@@ -6,10 +6,10 @@ using System.Collections.Generic;
 namespace InnoVault.Narrative.History
 {
     /// <summary>
-    /// 对话历史的统一门面，也是<b>通用唤起接口</b><br/>
+    /// 对话历史的统一门面与唤起入口<br/>
     /// 读取走 <see cref="NarrativeServices.History"/>；唤起转发给当前注册的 <see cref="INarrativeBacklogView"/>；<br/>
     /// 持久化转发给框架内置的 <see cref="NarrativeHistorySave"/>（按角色、客户端本地）<br/>
-    /// 任何消费者都可以用键位 / HUD 图标 / 命令调用 <see cref="Toggle"/> 自定义唤起形式
+    /// 模组可通过键位、HUD 图标或命令调用 <see cref="Toggle"/> 唤起历史界面
     /// </summary>
     public static class NarrativeHistory
     {
@@ -18,7 +18,7 @@ namespace InnoVault.Narrative.History
 
         /// <summary>
         /// 是否启用框架内置的 <see cref="NarrativeHistorySave"/> 持久化（按角色、客户端本地）<br/>
-        /// 自带持久化方案的消费者可设为 <see langword="false"/> 并替换 <see cref="NarrativeServices.History"/>
+        /// 自带持久化方案的模组可设为 <see langword="false"/> 并替换 <see cref="NarrativeServices.History"/>
         /// </summary>
         public static bool UseBuiltinPersistence { get; set; } = true;
 
@@ -31,7 +31,7 @@ namespace InnoVault.Narrative.History
         /// <summary>当前注册的 backlog 视图是否处于打开状态（供对话视图在其打开时屏蔽点击推进）</summary>
         public static bool IsOpen => _view?.IsOpen ?? false;
 
-        /// <summary>注册当前生效的 backlog 视图（默认视图与消费者自定义视图择一）</summary>
+        /// <summary>注册当前生效的 backlog 视图（默认视图与自定义视图择一）</summary>
         public static void Register(INarrativeBacklogView view) {
             if (view != null) {
                 _view = view;
@@ -54,7 +54,7 @@ namespace InnoVault.Narrative.History
         /// <summary>切换 backlog 开 / 关</summary>
         public static void Toggle() => _view?.Toggle();
 
-        /// <summary>把当前内存历史落盘到当前角色的存档文件</summary>
+        /// <summary>将当前内存历史保存到当前角色的存档文件</summary>
         public static void Save() {
             if (!UseBuiltinPersistence) {
                 return;

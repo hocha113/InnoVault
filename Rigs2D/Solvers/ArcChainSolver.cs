@@ -7,7 +7,7 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 常曲率弧链：从锚（首节静息近端）到 <see cref="Target"/> 把 N 节铺成一段圆弧——两端钉死的定长链，弦越短弧弯得越厉害；
+    /// 常曲率弧链：从锚（首节静息近端）到 <see cref="Target"/> 将 N 节铺成圆弧（两端固定的定长链，弦越短弧弯得越显著）；
     /// 总弯角按弦长二分收敛（<c>chordTolerance</c> 内），末端再整体旋转对齐弦向。<see cref="Curl"/> 的符号选弯向，绝对值只作弯角初值
     /// <br/>逐关节拖拽（越靠尖越滞后 → 尖端甩鞭），<see cref="SnapAmount"/> 越大越跟手；可选痉挛微颤（从 <c>jitterFrom</c> 关节起按 j/N 放大）
     /// <br/>骨骼：<c>[seg1 … segN]</c>；节长取各骨静息长，触及 = 节长和；<c>turnWeights</c> 决定弯曲在各关节间怎么分（基节僵、中段柔一类）
@@ -62,7 +62,7 @@ namespace InnoVault.Rigs2D.Solvers
         /// </summary>
         public Vector2 Tip => joints.Length > 0 ? joints[^1] : Mount;
         /// <summary>
-        /// 无拖拽的本帧解尖端（与 <see cref="Tip"/> 之差即尖端滞后量，拖丝一类特效读它）
+        /// 无拖拽的本帧解尖端（与 <see cref="Tip"/> 之差即尖端滞后量，可供拖尾等特效读取）
         /// </summary>
         public Vector2 SolvedTip => solved.Length > 0 ? solved[^1] : Mount;
         /// <summary>
@@ -204,7 +204,7 @@ namespace InnoVault.Rigs2D.Solvers
             //弯向是父骨骼局部系里的左右选择，骨架镜像时跟着翻
             float bend = (Curl >= 0f ? 1f : -1f) * bendSide * MirrorSign;
 
-            //初值：松弛度 × 增益（|Curl| 只影响初值；两端钉死的定长链，弯曲量最终由弦长决定）
+            //初值：松弛度 × 增益（|Curl| 只影响初值；两端固定的定长链，弯曲量最终由弦长决定）
             float slack = 1f - dist / reach;
             float theta = slack * thetaGain * (curlFloor + (1f - curlFloor) * Math.Min(Math.Abs(Curl), 1f));
             theta = MathHelper.Clamp(theta, thetaMin, thetaMax);

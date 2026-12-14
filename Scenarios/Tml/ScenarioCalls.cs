@@ -3,9 +3,8 @@ using System.Collections.Generic;
 
 namespace InnoVault.Scenarios
 {
-    //Mod.Call 里的场景查询，给不引用 InnoVault 程序集的模组用；只返回 bool 与 string，调用方不需要这边的类型。
-    //舞台相关的几项按 ScenarioDirector.LoadedStage 回答：读档线程上、世界载入与卸载钩子里、换舞台中途、客户端收到场景树之前它都答得上来，
-    //别的模组的世界钩子正好在这些时候运行
+    //Mod.Call 场景查询入口，供不引用 InnoVault 程序集的模组使用（仅返回 bool 与 string）。
+    //舞台相关查询基于 ScenarioDirector.LoadedStage，在读档线程、世界载入/卸载钩子、换舞台途中以及客户端收到场景树快照前均可正常返回
     internal static class ScenarioCalls
     {
         private static readonly Dictionary<string, Func<object[], object>> Handlers = new(StringComparer.OrdinalIgnoreCase) {
@@ -18,7 +17,7 @@ namespace InnoVault.Scenarios
             ["HasScenario"] = HasScenario,
         };
 
-        //消息名认得时返回真；参数不对时 result 为空，并记一条日志
+        //识别到对应消息名时返回 true；参数非法时 result 为空并记录日志
         internal static bool TryHandle(string message, object[] args, out object result) {
             if (!Handlers.TryGetValue(message, out Func<object[], object> handler)) {
                 result = null;

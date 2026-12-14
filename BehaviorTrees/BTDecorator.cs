@@ -12,7 +12,7 @@ namespace InnoVault.BehaviorTrees
         /// <summary>所装饰的子节点</summary>
         protected BTNode<TContext> _child;
 
-        /// <summary>当前是否已经持有子节点（Builder 用于侦测"两个子"或"忘记 .End()"的错误）</summary>
+        /// <summary>当前是否已经持有子节点（供构建器检测重复挂载或漏调 .End()）</summary>
         public bool HasChild => _child != null;
 
         /// <summary>所装饰的子节点的只读视图，供调试器/上层观察使用；构造期或断开时可能为<see langword="null"/></summary>
@@ -59,7 +59,7 @@ namespace InnoVault.BehaviorTrees
     /// <item><see cref="Count"/> &lt; 0：无限循环；子节点成功后<see cref="BTNode{TContext}.Reset"/>并下一帧再 tick（本帧返回 Running），<br/>
     /// 子节点失败则整体返回 Failure</item>
     /// </list>
-    /// 注意：此节点<b>不会</b>在单帧内多次 tick 子节点，避免子节点瞬时 Success 时形成死循环
+    /// 注意：此节点不会在单帧内多次 tick 子节点，避免子节点瞬时返回 Success 时形成死循环
     /// </summary>
     public sealed class Repeater<TContext> : BTDecorator<TContext>
     {
@@ -115,8 +115,7 @@ namespace InnoVault.BehaviorTrees
     }
 
     /// <summary>
-    /// 冷却装饰：自上次 Success / Failure 起<see cref="CooldownTicks"/>帧内拒绝再次进入子节点，直接返回 Failure<br/>
-    /// 适合"攻击冷却"、"对话间隔"等场景
+    /// 冷却装饰：自上次 Success 或 Failure 起 <see cref="CooldownTicks"/> 帧内拒绝进入子节点并直接返回 Failure，适用于攻击冷却、对话间隔等场景
     /// </summary>
     public sealed class Cooldown<TContext> : BTDecorator<TContext>
     {
@@ -168,7 +167,7 @@ namespace InnoVault.BehaviorTrees
     {
         /// <summary>门控谓词</summary>
         public Func<TContext, bool> Condition { get; }
-        //追踪子节点是否处于"已进入但未结束"的状态——只有这种情况下关门才需要 reset
+        //追踪子节点是否处于运行中，仅在这种情况下条件失效时才需要 Reset
         private bool _childInFlight;
 
         /// <summary>构造一个条件门</summary>

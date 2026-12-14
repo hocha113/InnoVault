@@ -5,13 +5,11 @@ using System.IO;
 namespace InnoVault.Scenarios
 {
     /// <summary>
-    /// 场景节点：场景树的基本单位。一个场景实例就是一棵节点树，规则、镜头、环境、区域、舞台这些能力各是一个节点，
-    /// 在 <see cref="VaultScenario"/> 的 Compose 里经 <see cref="ScenarioComposer.Add(ScenarioNode)"/> 挂到场景上，
-    /// 或者经 <see cref="AddChild"/> 挂到另一个节点下面<br/>
-    /// <b>树的形状在 Compose 时定下</b>：运行期间不增删节点，只开关（<see cref="Enabled"/>）；需要运行时增删的玩法做成子场景<br/>
-    /// <b>作用范围随树继承</b>：挂在 <see cref="ScenarioArea"/> 下面的节点只对身在那片区域里的玩家生效（<see cref="ScopeArea"/>），
-    /// 一个场景里可以有多片区域，各带各的规则、镜头与环境<br/>
-    /// 生命周期钩子按树的先序执行（父节点先于子节点），停用时反过来；一个节点对象只属于一个场景实例
+    /// 场景节点：场景树的基本单位。一个场景实例由节点树组成，规则、镜头、环境、区域、舞台等功能均以节点形式挂载，
+    /// 在 <see cref="VaultScenario"/> 的 Compose 中通过 <see cref="ScenarioComposer.Add(ScenarioNode)"/> 挂到场景上，或通过 <see cref="AddChild"/> 挂到其他节点下<br/>
+    /// 节点树结构在 Compose 时固定，运行期间不增删节点，仅通过 <see cref="Enabled"/> 控制启停；需要运行时动态增删的玩法应拆分为子场景<br/>
+    /// 作用范围沿节点树继承：挂在 <see cref="ScenarioArea"/> 下的节点仅对位于该区域内的玩家生效（<see cref="ScopeArea"/>），同一场景内可包含多片独立区域<br/>
+    /// 生命周期钩子按节点树先序执行（父节点先于子节点），停用时按逆序执行；每个节点实例只能归属一个场景实例
     /// </summary>
     public abstract class ScenarioNode
     {
@@ -59,10 +57,9 @@ namespace InnoVault.Scenarios
         public int LayerPriority { get; set; }
 
         /// <summary>
-        /// 这个节点是否启用，缺省为真。停用的节点连同它下面的整棵子树都不再更新、不参与规则合成、区域判定、物块保护与锚点查找；
-        /// 激活、开始与停用这三个生命周期钩子照常执行。运行期间可以随时改，即时生效<br/>
-        /// 多人模式下在裁决端改：它会随场景的网络状态发给客户端（自动置位 <see cref="VaultScenario.NetUpdate"/>）；
-        /// 客户端上自己改的值会被下一次同步覆盖
+        /// 该节点是否启用，默认为 <see langword="true"/>。停用的节点及其子树不再更新，也不参与规则合成、区域判定、物块保护与锚点查找；
+        /// 激活、开始与停用生命周期钩子仍照常执行。运行期间可随时修改并立即生效<br/>
+        /// 多人模式下应在权威端修改，变更会自动置位 <see cref="VaultScenario.NetUpdate"/> 并同步给客户端；客户端本地修改会被下次同步覆盖
         /// </summary>
         public bool Enabled {
             get => _enabled;
@@ -212,19 +209,17 @@ namespace InnoVault.Scenarios
         protected virtual void OnDeactivate(ScenarioTransition transition) { }
 
         /// <summary>
-        /// 所属场景激活期间，这个节点在树里的启停（<see cref="EnabledInTree"/>）发生变化时调用：自己被开关，或者某个祖先被开关。
-        /// 每一端各调用一次（多人客户端在收到服务器的同步时），主线程。停用后要收掉、启用后要重新铺开的东西放在这里；
-        /// 场景的激活与停用本身不触发它，那两处各有自己的钩子
+        /// 所属场景激活期间，节点在树中的有效启用状态（<see cref="EnabledInTree"/>）变化时调用（包括自身或任意祖先节点切换开关）。
+        /// 每端在主线程各调用一次（客户端于收到服务器同步时调用），用于处理启停切换时的状态清理或恢复；场景整体的激活与停用不会触发此回调
         /// </summary>
         protected virtual void OnEnabledChanged() { }
 
         /// <summary>
-        /// 这个节点在树里的启停发生变化时触发，在 <see cref="OnEnabledChanged"/> 之后，调用范围与它相同；不想为此派生一个子类时在 Compose 里订阅它，
-        /// 例如客户端在某个阶段的分支被服务器打开时播一段过场
+        /// 节点在树中的有效启用状态变化时触发，位于 <see cref="OnEnabledChanged"/> 之后；无需派生子类时可在 Compose 中订阅
         /// </summary>
         public event Action<ScenarioNode> EnabledChanged;
 
-        /// <summary>当前端是否对场景树有裁决权（单人或服务器），见 <see cref="VaultScenario.IsAuthority"/></summary>
+        /// <summary>当前端是否具备场景树权威（单人或服务器），见 <see cref="VaultScenario.IsAuthority"/></summary>
         protected static bool IsAuthority => ScenarioPlatform.IsAuthority;
 
         /// <summary>
@@ -252,7 +247,7 @@ namespace InnoVault.Scenarios
             return true;
         }
 
-        //把“上次通知过的启停状态”对齐到现状，返回两者是否不同。场景进入激活状态时对齐一次作为基线，之后每次有开关变动都比对
+        //将上次通知过的启停状态同步到当前值，返回两者是否发生变化。场景进入激活状态时同步一次作为基线，之后每次有开关变动都比对
         internal bool SyncAnnouncedState() {
             bool now = EnabledInTree;
             if (now == _announcedInTree) {
@@ -314,7 +309,7 @@ namespace InnoVault.Scenarios
     public static class ScenarioNodeExtensions
     {
         /// <summary>
-        /// 把若干节点挂到这个节点下面，返回这个节点自己（保留它的具体类型），用于在 Compose 里一口气写出一棵子树：
+        /// 批量挂载多个子节点并返回当前节点（保留具体类型），便于在 Compose 中链式构建子树：
         /// <c>composer.Add(new ScenarioArea(room).With(new ScenarioRules { NoNaturalSpawns = true }, new ScenarioCamera()))</c>
         /// </summary>
         /// <typeparam name="T">父节点的类型</typeparam>

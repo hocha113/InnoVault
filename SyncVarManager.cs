@@ -28,7 +28,7 @@ namespace InnoVault
         private static readonly Dictionary<Type, List<SyncMember>> _syncVarsCache = new();
         private static readonly Dictionary<Type, Action<BinaryWriter, object>> _typeWriters = new();
         private static readonly Dictionary<Type, Func<BinaryReader, object>> _typeReaders = new();
-        //发送端按对象保存的"上次已发送基线"，用于增量(delta)同步；对象被回收后自动随之释放
+        //发送端按对象保存的上次已发送基线，用于增量(delta)同步；对象被回收后自动随之释放
         private static readonly ConditionalWeakTable<object, object[]> _baselines = new();
 
         static SyncVarManager() {

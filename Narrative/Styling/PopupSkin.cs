@@ -51,9 +51,9 @@ namespace InnoVault.Narrative.Styling
         /// <summary>样式切换或载荷变化时重置皮肤状态</summary>
         public virtual void Reset() { }
 
-        /// <summary>领取提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>领取提示文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveClaimHint() => "Click to claim";
-        /// <summary>继续提示文案，消费者可重写以接入本地化</summary>
+        /// <summary>继续提示文案，子类可重写以接入本地化</summary>
         protected virtual string ResolveContinueHint() => "Click to continue";
 
         /// <summary>绘制弹窗面板</summary>
@@ -123,7 +123,7 @@ namespace InnoVault.Narrative.Styling
         /// <summary>绘制粒子或额外装饰</summary>
         public virtual void DrawParticles(SpriteBatch spriteBatch, PopupLayoutContext context) { }
 
-        /// <summary>弹窗载荷出现时播放（对齐 ADV 奖励框弹出）</summary>
+        /// <summary>弹窗载荷出现时播放</summary>
         public virtual void PlayOpenSound() => NarrativeAudioDefaults.Play(NarrativeAudioDefaults.PopupOpen);
 
         /// <summary>玩家点击领取 / 确认时播放</summary>

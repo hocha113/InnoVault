@@ -16,9 +16,9 @@ namespace InnoVault.Rigs2D.Physics
         Inactive,
         /// <summary>模拟中：被击飞、翻滚、落地、滑行</summary>
         Simulating,
-        /// <summary>已躺稳：速度归零、位姿定住，等消费方选起身</summary>
+        /// <summary>已静止：速度归零、位姿固定，等待调用方决定起身时机</summary>
         Settled,
-        /// <summary>交还中：根变换从躺姿插回站立锚点（<see cref="Rig2DBody.Recover"/>）</summary>
+        /// <summary>交还中：根变换从静止姿态插值回站立锚点（<see cref="Rig2DBody.Recover"/>）</summary>
         Recovering,
     }
 
@@ -38,13 +38,13 @@ namespace InnoVault.Rigs2D.Physics
     }
 
     /// <summary>
-    /// 刚体读骨架「角色系」原点的来处
+    /// 刚体读取骨架角色系原点的来源
     /// </summary>
     public enum Rig2DBodyFrameSource
     {
-        /// <summary>取 <see cref="Rig2DInstance.Anchor"/>（通道驱动根、锚点钉位的骨架）</summary>
+        /// <summary>取 <see cref="Rig2DInstance.Anchor"/>（通道驱动根骨、以锚点定位的骨架）</summary>
         Anchor,
-        /// <summary>取 <see cref="Rig2DInstance.RootPosition"/>（消费方直接写根的骨架）</summary>
+        /// <summary>取 <see cref="Rig2DInstance.RootPosition"/>（由调用方直接写入根位置的骨架）</summary>
         Root,
     }
 
@@ -66,15 +66,15 @@ namespace InnoVault.Rigs2D.Physics
     }
 
     /// <summary>
-    /// 整身刚体：把骨架的一组胶囊（缺省 <c>body</c>）当成一个刚体，按作用点接冲量（线速度 + 角速度），
-    /// 在可插拔的接触场上积分、反弹、摩擦、接触力矩（肩先着地腿会甩过去），直到躺稳，再把根变换交还给动画。
-    /// 不做全身布娃娃：四肢由动画的关键姿态 + <see cref="Rig2DReactions"/> 受击弹簧负责，刚体只管整身的位置与转角
-    /// <br/>坐标约定：刚体活在<b>世界</b>里；骨架活在自己的空间（世界或画布）。骨架的「角色系」= 原点（<see cref="FrameSource"/>）
-    /// + <see cref="Rig2DInstance.FrameRotation"/>，形状每帧从当前姿态按角色系反变换读出（姿态变了质心跟着变，角动量守恒，收身转得更快），
-    /// 再按 <see cref="ShapeScale"/> / <see cref="ShapeMirror"/> 换到世界尺度（画布骨架合成时的倍率与翻转）
-    /// <br/>每帧：<see cref="Step"/>（读上一帧的姿态、积分、接触）→ 把 <see cref="Origin"/> / <see cref="RigRotation"/> 交给骨架
-    /// （世界骨架直接 <see cref="ApplyFrame"/>；画布骨架写 <c>FrameRotation</c>、合成落位锚点取 <see cref="Origin"/>）→ 动画与 <c>rig.Step()</c>
-    /// <br/>联机：纯本地确定性模拟（无随机、无全局时钟），同输入同轨迹；由谁发起、何时发起走消费方已同步的状态
+    /// 整身刚体：将骨架的一组胶囊（默认 <c>body</c>）视作单个刚体，按作用点接收冲量（线速度与角速度），
+    /// 在可替换的接触场上进行积分、反弹、摩擦与接触力矩求解，直到静止后再将根变换交还给动画。
+    /// 不做全身布娃娃：四肢由动画姿态与 <see cref="Rig2DReactions"/> 受击弹簧驱动，刚体只负责整体的位置与转角
+    /// <br/>坐标约定：刚体位于世界空间，骨架位于自身空间（世界或画布）。骨架的角色系由原点（<see cref="FrameSource"/>）
+    /// 与 <see cref="Rig2DInstance.FrameRotation"/> 决定，每帧从当前姿态反变换读取形状（姿态变化时质心随之更新，并按角动量守恒调整角速度），
+    /// 再按 <see cref="ShapeScale"/> 与 <see cref="ShapeMirror"/> 换算到世界尺度
+    /// <br/>每帧流程：<see cref="Step"/>（读取上一帧姿态、积分与接触求解）→ 将 <see cref="Origin"/> 与 <see cref="RigRotation"/> 写回骨架
+    /// （世界骨架调用 <see cref="ApplyFrame"/>；画布骨架写入 <c>FrameRotation</c> 并将 <see cref="Origin"/> 作为合成落位锚点）→ 推进动画与 <c>rig.Step()</c>
+    /// <br/>联机说明：纯本地确定性模拟（无随机与全局时钟依赖），相同输入产生相同轨迹；触发时机与参数由调用方已同步的状态控制
     /// </summary>
     public sealed class Rig2DBody
     {
@@ -131,8 +131,8 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 从定义的 <c>"body"</c> 参数袋读取调参（没有这个块、或块里没写的键都不动当前值）。构造时调用一次，
-        /// 骨架热重载换了定义后在下一次 <see cref="Step"/> 自动再调——JSON 里的数优先于代码里构造后写的数
+        /// 从定义的 <c>body</c> 配置块读取参数（缺失该块或未写入的键保持当前值）。构造时调用一次，
+        /// 骨架热重载更换定义后会在下一次 <see cref="Step"/> 自动重新读取，JSON 中的数值优先于构造后代码写入的值
         /// </summary>
         public void ApplyDefinition() {
             appliedDefinition = Rig.Definition;
@@ -177,15 +177,15 @@ namespace InnoVault.Rigs2D.Physics
         public Rig2DInstance Rig { get; }
         /// <summary>组成刚体的胶囊组名</summary>
         public string Group { get; set; }
-        /// <summary>角色系原点的来处（缺省锚点）</summary>
+        /// <summary>角色系原点的来源（默认取锚点）</summary>
         public Rig2DBodyFrameSource FrameSource { get; set; } = Rig2DBodyFrameSource.Anchor;
-        /// <summary>骨架像素 → 世界像素的倍率（画布骨架 = 合成倍率；世界骨架 1）</summary>
+        /// <summary>骨架像素到世界像素的缩放倍率（画布骨架为合成倍率，世界骨架为 1）</summary>
         public float ShapeScale { get; set; } = 1f;
-        /// <summary>合成时是否水平翻转（画布骨架永远朝右、合成时镜像的写法）</summary>
+        /// <summary>合成时是否水平翻转（用于画布骨架固定朝右、合成阶段镜像的用法）</summary>
         public bool ShapeMirror { get; set; }
-        /// <summary>质量：冲量 / 质量 = 质心速度变化（缺省 1，冲量即速度）</summary>
+        /// <summary>质量：冲量 / 质量 = 质心速度变化（默认 1，冲量等价于速度增量）</summary>
         public float Mass { get; set; } = 1f;
-        /// <summary>转动惯量倍率：大于 1 更难被踹得打转</summary>
+        /// <summary>转动惯量倍率：大于 1 时更难被冲量撞转</summary>
         public float InertiaScale { get; set; } = 1f;
         /// <summary>重力（像素 / 帧²）</summary>
         public Vector2 Gravity { get; set; } = new(0f, 0.4f);
@@ -194,14 +194,13 @@ namespace InnoVault.Rigs2D.Physics
         /// <summary>角速度阻尼（每帧损失比例）</summary>
         public float AngularDrag { get; set; } = 0.01f;
         /// <summary>
-        /// 躺稳阶段的滚动阻尼（每帧）：只在质心落在接触支撑范围之内（真正躺平）时生效，躺下后不来回晃；
-        /// 头着地倒立、单点支撑时不生效，重力力矩照常把身子掀倒
+        /// 平稳着地后的滚动阻尼（每帧）：仅在质心落入接触支撑范围内时生效，用于抑制落地后的来回晃动；
+        /// 单点支撑或倒立时不生效，使重力力矩能正常使刚体倾倒
         /// </summary>
         public float ContactAngularDamping { get; set; } = 0.08f;
         /// <summary>
-        /// 冲量带来的角速度倍率：&lt; 1 踹得更"平"（身子少转、落地多半是背 / 肩先着），&gt; 1 更容易翻跟头。
-        /// 只影响 <see cref="ApplyImpulse"/>，接触力矩不受影响。缺省 0.6：真实刚体（1）被踹胸口会在空中翻过头、头先着地倒立再掀倒，
-        /// 巨型角色读起来像纸人；0.6 时一记胸口踹是"后仰飞出 → 背肩着地 → 贴地滑 → 仰躺"
+        /// 冲量产生的角速度倍率：小于 1 时旋转更克制（多以背或肩先着地），大于 1 时更容易翻转。
+        /// 仅影响 <see cref="ApplyImpulse"/>，不影响接触力矩。默认 0.6，避免完全刚体（1）受偏心冲击时在空中过度翻滚导致头先着地
         /// </summary>
         public float SpinScale { get; set; } = 0.6f;
         /// <summary>弹性系数（0 = 不弹）</summary>
@@ -218,11 +217,11 @@ namespace InnoVault.Rigs2D.Physics
         public float PositionCorrection { get; set; } = 0.5f;
         /// <summary>允许的残余穿深（像素），小于它不修正，防躺地抖动</summary>
         public float Slop { get; set; } = 1f;
-        /// <summary>每子步最多修正的穿深（像素）：姿态突变把肢体压进地里时分几帧推出来，不一下弹飞</summary>
+        /// <summary>每子步最多修正的穿深（像素）：姿态突变导致肢体嵌入地形时分多帧推出，避免瞬间弹飞</summary>
         public float MaxCorrection { get; set; } = 10f;
         /// <summary>速度迭代次数</summary>
         public int SolverIterations { get; set; } = 6;
-        /// <summary>子步上限：按最快表面点的一帧位移自动分子步，免得高速翻滚穿地</summary>
+        /// <summary>子步上限：按最快表面点的单帧位移自动分子步，防止高速翻滚穿透地形</summary>
         public int MaxSubsteps { get; set; } = 8;
         /// <summary>每子步允许的表面位移（占最细胶囊半径的比例）</summary>
         public float SubstepTravel { get; set; } = 0.5f;
@@ -230,22 +229,22 @@ namespace InnoVault.Rigs2D.Physics
         public float CircleSpacing { get; set; } = 0.9f;
         /// <summary>姿态变化引起转动惯量变化时守恒角动量（收身转得快、舒展转得慢）</summary>
         public bool ConserveAngularMomentum { get; set; } = true;
-        /// <summary>判定躺稳的质心速度（像素 / 帧）</summary>
+        /// <summary>判定静止的质心速度阈值（像素 / 帧）</summary>
         public float SleepSpeed { get; set; } = 0.25f;
-        /// <summary>判定躺稳的角速度（弧度 / 帧）</summary>
+        /// <summary>判定静止的角速度阈值（弧度 / 帧）</summary>
         public float SleepAngularSpeed { get; set; } = 0.006f;
-        /// <summary>连续满足静止条件多少帧算躺稳</summary>
+        /// <summary>连续满足静止条件多少帧后进入静止状态</summary>
         public int SleepFrames { get; set; } = 16;
-        /// <summary>模拟超过此帧数：着地就强制躺稳，悬空则置 <see cref="TimedOut"/>（0 = 不限）</summary>
+        /// <summary>模拟超过此帧数：着地则强制静止，悬空则置 <see cref="TimedOut"/>（0 表示不限）</summary>
         public int SettleTimeout { get; set; } = 600;
 
         //==================== 状态 ====================
 
-        /// <summary>阶段</summary>
+        /// <summary>当前阶段</summary>
         public Rig2DBodyState State { get; private set; }
-        /// <summary>是否接管中（模拟、躺稳或交还）</summary>
+        /// <summary>是否处于接管状态（模拟、静止或交还）</summary>
         public bool Active => State != Rig2DBodyState.Inactive;
-        /// <summary>是否已躺稳</summary>
+        /// <summary>是否已静止</summary>
         public bool Settled => State == Rig2DBodyState.Settled;
         /// <summary>质心（世界）</summary>
         public Vector2 Position { get; set; }
@@ -271,19 +270,19 @@ namespace InnoVault.Rigs2D.Physics
         public int ActiveFrames { get; private set; }
         /// <summary>本帧是否有接触</summary>
         public bool Grounded { get; private set; }
-        /// <summary>本帧是悬空若干帧后的第一次着地（最重的一拍：顿帧、震地、镜头弹簧）</summary>
+        /// <summary>本帧是否为悬空若干帧后的首次着地（常用于触发顿帧、震屏或镜头弹簧）</summary>
         public bool JustLanded { get; private set; }
-        /// <summary>本帧新接触里最大的法向接近速度（像素 / 帧）：反弹扬尘、音量</summary>
+        /// <summary>本帧接触中的最大法向接近速度（像素 / 帧），可用于反弹扬尘与撞击音量</summary>
         public float ImpactSpeed { get; private set; }
-        /// <summary>本帧接触的平均点（世界，按穿深加权）</summary>
+        /// <summary>本帧接触的平均点（世界坐标，按穿深加权）</summary>
         public Vector2 ContactPoint { get; private set; }
         /// <summary>本帧接触的平均法线</summary>
         public Vector2 ContactNormal { get; private set; } = -Vector2.UnitY;
-        /// <summary>着地时质心的切向速度（像素 / 帧）：犁地痕、刹停的时机</summary>
+        /// <summary>着地时质心的切向速度（像素 / 帧），可用于滑行特效与刹停判定</summary>
         public float SlideSpeed { get; private set; }
         /// <summary>是否贴地滑行（切向速度大于 1）</summary>
         public bool Sliding => Grounded && SlideSpeed > 1f;
-        /// <summary>超时仍悬空（掉进深坑一类），消费方决定怎么收场</summary>
+        /// <summary>超时仍悬空（如掉入深坑），由调用方决定后续处理</summary>
         public bool TimedOut { get; private set; }
         /// <summary>交还进度（0 → 1）</summary>
         public float RecoverProgress => recoverFrames <= 0f ? 1f : MathHelper.Clamp(recoverTime / recoverFrames, 0f, 1f);
@@ -391,7 +390,7 @@ namespace InnoVault.Rigs2D.Physics
             float density = MathF.Max(Mass, 1e-4f) / MathF.Max(area, 1e-4f);
             float newInertia = MathF.Max(iSum * density * MathF.Max(InertiaScale, 1e-4f), 1e-3f);
             if (State == Rig2DBodyState.Simulating) {
-                //质心在角色系里挪了：世界质心不动（外力才动它），角色系原点反向让位；惯量变了按角动量守恒改角速度
+                //角色系质心偏移时保持世界质心不变，转动惯量变化时按角动量守恒修正角速度
                 if (ConserveAngularMomentum && inertia > 0f) {
                     AngularVelocity *= MathHelper.Clamp(inertia / newInertia, 0.5f, 2f);
                 }
@@ -445,8 +444,8 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 在世界点 <paramref name="pointWorld"/> 施加冲量（质量 × 像素 / 帧）：质心速度 += 冲量 / 质量，角速度 += 力臂 × 冲量 / 惯量。
-        /// 踹在胸口、高于质心 → 向后上飞、后仰翻转、头先走。躺稳后再挨一下会重新醒来
+        /// 在世界点 <paramref name="pointWorld"/> 施加冲量（质量 × 像素 / 帧）：质心速度 += 冲量 / 质量，角速度 += 力臂 × 冲量 / 惯量 × <see cref="SpinScale"/>。
+        /// 作用点偏离质心时会同时产生翻转角速度；静止状态下再次受到冲量会重新进入模拟
         /// </summary>
         public void ApplyImpulse(Vector2 pointWorld, Vector2 impulse) {
             if (State == Rig2DBodyState.Inactive || State == Rig2DBodyState.Recovering) {
@@ -463,7 +462,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 纯角冲量（质量 × 像素² / 帧）：编排上想多转半圈、少转半圈时补
+        /// 施加纯角冲量（质量 × 像素² / 帧），用于额外微调旋转量
         /// </summary>
         public void ApplyAngularImpulse(float angularImpulse) {
             if (State == Rig2DBodyState.Simulating || State == Rig2DBodyState.Settled) {
@@ -474,7 +473,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 世界骨架的一记击飞：未接管就先从当前姿态接管，再在作用点施加冲量
+        /// 对世界骨架施加击飞：若尚未接管则先从当前姿态接管，再在作用点施加冲量
         /// </summary>
         public bool Launch(Vector2 pointWorld, Vector2 impulse) {
             if (State == Rig2DBodyState.Inactive || State == Rig2DBodyState.Recovering) {
@@ -487,7 +486,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 任意骨架的一记击飞：未接管就以 <paramref name="originWorld"/> 为角色系原点接管，再施加冲量
+        /// 对任意骨架施加击飞：若尚未接管则以 <paramref name="originWorld"/> 为角色系原点接管，再施加冲量
         /// </summary>
         public bool Launch(Vector2 originWorld, Vector2 pointWorld, Vector2 impulse) {
             if (State == Rig2DBodyState.Inactive || State == Rig2DBodyState.Recovering) {
@@ -500,7 +499,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 立刻交还（不插值）：状态归 <see cref="Rig2DBodyState.Inactive"/>。消费方随后自己把 <c>FrameRotation</c> 清零
+        /// 立刻交还控制权（不插值）：状态归零为 <see cref="Rig2DBodyState.Inactive"/>，调用方需自行将 <c>FrameRotation</c> 清零
         /// </summary>
         public void Deactivate() {
             State = Rig2DBodyState.Inactive;
@@ -513,9 +512,9 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 躺稳（或任何时刻）后开始交还：<paramref name="frames"/> 帧内角色系原点平滑插到 <paramref name="targetOriginWorld"/>（站立锚点），
-        /// 转角走最短弧插到 <paramref name="targetRotation"/>（缺省 0 = 直立）。与动画机同帧数的 <c>CrossFade</c> 配合：
-        /// 起身招式的首帧是作者姿态里的躺姿，根变换和姿态一起从物理躺姿过渡过去
+        /// 静止后（或任意时刻）开始交还控制权：在 <paramref name="frames"/> 帧内将角色系原点平滑插值到 <paramref name="targetOriginWorld"/>（站立锚点），
+        /// 转角走最短弧插值到 <paramref name="targetRotation"/>（默认 0 即直立）。可与动画机同帧数的 <c>CrossFade</c> 配合，
+        /// 使根变换与起身姿态同步从物理静止姿态过渡回站立态
         /// </summary>
         public void Recover(Vector2 targetOriginWorld, int frames, float targetRotation = 0f) {
             if (State == Rig2DBodyState.Inactive) {
@@ -544,9 +543,9 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 把本帧结果写给世界骨架：<see cref="Rig2DInstance.FrameRotation"/> 总会写；
-        /// 世界骨架（<see cref="ShapeScale"/> 1、不翻转）另写原点——锚点模式写 <see cref="Rig2DInstance.Anchor"/>，
-        /// 根模式写根位置并把根朝向设为「接管时的作者根朝向 + 转角」。画布骨架只写转角，原点由消费方交给合成落位
+        /// 将本帧模拟结果写回骨架：总会写入 <see cref="Rig2DInstance.FrameRotation"/>；
+        /// 世界骨架（<see cref="ShapeScale"/> 为 1 且不翻转）同时写入原点：锚点模式写入 <see cref="Rig2DInstance.Anchor"/>，
+        /// 根模式写入根位置并将根朝向设为接管时的初始根朝向加转角。画布骨架仅写入转角，原点由调用方传给合成落位
         /// </summary>
         public void ApplyFrame() {
             Rig.FrameRotation = RigRotation;
@@ -564,8 +563,8 @@ namespace InnoVault.Rigs2D.Physics
         //==================== 推进 ====================
 
         /// <summary>
-        /// 推进一帧：读骨架上一帧的姿态为形状，重力 → 接触 → 速度求解（反弹、摩擦、接触力矩）→ 积分，自动分子步；
-        /// 之后更新着地 / 滑行 / 躺稳。<paramref name="dt"/> 为 0 = 顿帧（原样定住，冲量照攒）
+        /// 推进一帧：读取骨架上一帧姿态作为刚体形状，依次执行重力、接触检测、速度求解（反弹、摩擦与接触力矩）与位置积分，按表面速度自动分子步，
+        /// 并更新着地、滑行与静止状态。<paramref name="dt"/> 为 0 表示顿帧（暂停推进，期间施加的冲量仍会累积）
         /// </summary>
         /// <param name="field">接触场（<see cref="Rig2DContactFields"/>）；空 = 无地</param>
         /// <param name="dt">帧步长（1 = 一帧）</param>
@@ -640,7 +639,7 @@ namespace InnoVault.Rigs2D.Physics
                 SlideSpeed = 0f;
             }
 
-            //躺稳：着地且线 / 角速度都小，连续若干帧
+            //静止判定：着地且线速度与角速度均低于阈值并持续指定帧数
             if (touched && Velocity.Length() < SleepSpeed && MathF.Abs(AngularVelocity) < SleepAngularSpeed) {
                 sleepCounter++;
             }
@@ -661,7 +660,7 @@ namespace InnoVault.Rigs2D.Physics
         }
 
         /// <summary>
-        /// 立刻躺稳（速度归零、转角回绕），并分类躺姿
+        /// 立刻进入静止状态（速度归零、转角回绕）
         /// </summary>
         public void Settle() {
             if (State != Rig2DBodyState.Simulating) {
@@ -674,8 +673,8 @@ namespace InnoVault.Rigs2D.Physics
             sleepCounter = 0;
         }
 
-        //躺平判定：质心沿地面切向的投影落在接触点展开的支撑段里，且支撑段比质心离地的高度还宽（倾覆角 &gt; 45°）。
-        //头着地倒立时质心也在头的接触面正上方，但高而窄，不算——重力力矩照常把身子掀倒
+        //平稳着地判定：质心沿地面切向的投影落在接触支撑段内，且支撑跨度大于质心离地高度（倾覆角 > 45°）
+        //倒立或单点支撑时支撑段高而窄，不满足条件，由重力力矩自然使其倾倒
         private bool SupportedOverContacts() {
             Vector2 n = Vector2.Zero;
             Vector2 centroid = Vector2.Zero;
@@ -718,7 +717,7 @@ namespace InnoVault.Rigs2D.Physics
             }
         }
 
-        //把每个胶囊拆成一串圆问接触场；每处接触记下反弹目标（求解前的接近速度决定）
+        //将每个胶囊离散为圆形采样点查询接触场，并按求解前的法向接近速度记录反弹目标
         private void BuildContacts(Rig2DContactField field) {
             contactCount = 0;
             float spacing = MathF.Max(CircleSpacing, 0.2f);
@@ -833,8 +832,8 @@ namespace InnoVault.Rigs2D.Physics
         //==================== 躺姿 ====================
 
         /// <summary>
-        /// 按当前转角分类躺姿：角色的「上」（头向）朝上 = 站着、朝下 = 倒立，否则躺着——正面朝上仰、朝下俯，头朝哪边另报。
-        /// 起身招式按它选（仰 × 头朝面向 → 鲤鱼打挺，俯 → 拄槊起身……），<see cref="Rig2DRestInfo.Rotation"/> 用来对准起身招式首帧的作者躺姿
+        /// 按当前转角分类静止姿态：头朝上为直立、朝下为倒立，其余为平躺（正面朝上为仰躺、朝下为俯卧），并报告头部朝向。
+        /// 可供起身动画分支选择，并以 <see cref="Rig2DRestInfo.Rotation"/> 对齐起身动画首帧的基准躺姿
         /// </summary>
         public Rig2DRestInfo ClassifyRest() {
             float rot = MathHelper.WrapAngle(Rotation);

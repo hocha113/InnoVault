@@ -23,10 +23,10 @@ namespace InnoVault.Rigs2D.Data
     }
 
     /// <summary>
-    /// 一条带状件的静态定义：把一条骨链的关节点连成三角形条带并贴上纹理
-    /// <br/>整图旋转件画"一节一张图"的身体；带状件画"连续一条皮"的身体（尾巴、触手、绳索、拖尾），
-    /// 二者共用层序键，可在同一副骨架里交错
-    /// <br/>贴图约定：u 沿链方向（根 → 尖），v 横跨条带（左 0 → 右 1）
+    /// 带状件的静态定义：将一条骨链的关节点连成三角形条带并映射纹理
+    /// <br/>整图旋转件按单节刚性绘制；带状件沿骨链绘制连续条带（如尾巴、触手、绳索、拖尾），
+    /// 二者共用层序键，可在同一骨架中交错排序
+    /// <br/>贴图约定：u 沿链方向（根到尖），v 横跨条带（左 0 到右 1）
     /// </summary>
     public sealed class Ribbon2DDef
     {
@@ -71,7 +71,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public int Smooth { get; set; }
         /// <summary>
-        /// 层序键，小的先画；与整图件共用同一把尺
+        /// 层序键，值越小越先绘制；与整图件共用同一层序排序
         /// </summary>
         public int Layer { get; set; }
         /// <summary>
@@ -112,7 +112,7 @@ namespace InnoVault.Rigs2D.Data
         /// </summary>
         public bool Miter { get; set; }
         /// <summary>
-        /// 斜接放大上限（折得很死时不外扩成尖刺）
+        /// 斜接放大上限（防止急弯处过度外扩形成尖刺）
         /// </summary>
         public float MiterLimit { get; set; } = 2.5f;
         /// <summary>

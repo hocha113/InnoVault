@@ -1,6 +1,7 @@
 using InnoVault.Models3D.Animation;
 using InnoVault.Models3D.Skinning;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 
@@ -41,7 +42,7 @@ namespace InnoVault.Models3D.Runtime
         public IReadOnlyDictionary<string, Model3DMaterial> Materials => _materials;
         /// <summary>
         /// 模型骨架表
-        /// <br/>对应 glTF <c>skins[]</c>；Scroll 等模型会有多个独立骨架
+        /// <br/>对应 glTF <c>skins[]</c>，单个模型可以包含多个独立骨架
         /// <br/>非蒙皮模型为空列表
         /// </summary>
         public IReadOnlyList<Model3DSkeleton> Skeletons => _skeletons;
@@ -69,8 +70,8 @@ namespace InnoVault.Models3D.Runtime
         /// 模型根变换
         /// <br/>由 <see cref="Model3DRenderer.BuildWorldMatrix"/> 作为最内层左乘进 World，
         /// 用于在不烘焙到顶点的前提下统一应用坐标轴翻转 / 全局缩放
-        /// <br/>非蒙皮模型默认是 <see cref="Matrix.Identity"/>（与旧行为完全一致）；
-        /// 蒙皮模型由导入器写入"AxisFlip * ImportScale"，避免破坏 skinMatrix 计算空间
+        /// <br/>非蒙皮模型默认为 <see cref="Matrix.Identity"/>；
+        /// 蒙皮模型由导入器写入 AxisFlip * ImportScale，避免破坏 skinMatrix 计算空间
         /// </summary>
         public Matrix RootTransform { get; internal set; } = Matrix.Identity;
         /// <summary>
@@ -99,6 +100,59 @@ namespace InnoVault.Models3D.Runtime
         private readonly List<Model3DSkeleton> _skeletons;
         private readonly List<Model3DAnimationClip> _clips;
         private Dictionary<string, Model3DAnimationClip> _clipsByName;
+
+        /// <summary>
+        /// 从一组或多组三角网格构建静态模型，计算包围盒和统计数据。顶点、索引会复制，材质按名称共享。
+        /// <br/>未设置 pivot 时以原点为旋转中心；不同材质对象请使用不同名称。
+        /// </summary>
+        public static Vault3DModel Create(string name, IEnumerable<Model3DMeshGroup> groups, Vector3? pivot = null) {
+            ArgumentNullException.ThrowIfNull(groups);
+            var meshes = new List<Model3DMeshGroup>();
+            var materials = new Dictionary<string, Model3DMaterial>(StringComparer.Ordinal);
+            Vector3 min = new Vector3(float.PositiveInfinity);
+            Vector3 max = new Vector3(float.NegativeInfinity);
+            int vertices = 0;
+            int triangles = 0;
+            foreach (var group in groups) {
+                if (group == null || group.IsSkinned || group.Indices.Length == 0 || group.Indices.Length % 3 != 0
+                    || !Model3DMeshGroup.HasValidIndices(group.Indices, group.Vertices.Length)) {
+                    throw new ArgumentException("Expected a static indexed triangle mesh with valid indices.", nameof(groups));
+                }
+                foreach (var vertex in group.Vertices) {
+                    Vector3 p = vertex.Position;
+                    if (!float.IsFinite(p.X) || !float.IsFinite(p.Y) || !float.IsFinite(p.Z)) {
+                        throw new ArgumentException("Vertex position must be finite.", nameof(groups));
+                    }
+                    min = Vector3.Min(min, p);
+                    max = Vector3.Max(max, p);
+                }
+                string key = group.MaterialName;
+                if (!materials.TryGetValue(key, out var material)) {
+                    materials.Add(key, group.Material ?? new Model3DMaterial(key));
+                }
+                else if (group.Material != null && group.Material != material) {
+                    throw new ArgumentException($"Conflicting materials named '{key}'.", nameof(groups));
+                }
+                meshes.Add(new Model3DMeshGroup(key, (VertexPositionNormalTexture[])group.Vertices.Clone(),
+                    (int[])group.Indices.Clone()) { Material = materials[key] });
+                vertices += group.Vertices.Length;
+                triangles += group.TriangleCount;
+            }
+            if (triangles == 0) {
+                throw new ArgumentException("At least one triangle is required.", nameof(groups));
+            }
+            return new Vault3DModel(name, string.Empty, meshes, materials, new Model3DDiagnostic()) {
+                Bounds = new BoundingBox(min, max),
+                Pivot = pivot ?? Vector3.Zero,
+                VertexCount = vertices,
+                TriangleCount = triangles,
+            };
+        }
+
+        /// <summary>从单个三角网格创建静态模型，按原点旋转或指定 pivot。</summary>
+        public static Vault3DModel Create(string name, VertexPositionNormalTexture[] vertices, int[] indices,
+            Model3DMaterial material = null, Vector3? pivot = null) =>
+            Create(name, [Model3DMeshGroup.Create(vertices, indices, material)], pivot);
 
         internal Vault3DModel(string name, string sourcePath) {
             Name = name ?? string.Empty;

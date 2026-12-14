@@ -7,23 +7,23 @@ using System;
 namespace InnoVault.Rigs2D.Solvers
 {
     /// <summary>
-    /// 世界落足步态：足端钉在世界固定点，身体从上面驶过；足落在休息位前方半步幅，随体位移漂到后方半步幅时抬腿换步
+    /// 世界落足步态：足端锚定在世界固定点，身体从上方驶过；足落在休息位前方半步幅，随体位移退到后方半步幅时抬腿换步
     /// <br/>本求解器不写骨骼，只产出每条腿的足端目标（实现 <see cref="IRig2DTargetSource"/>），腿的骨链交给
     /// <see cref="ThreeBoneLegSolver"/> / <see cref="TwoBoneIKSolver"/> / <see cref="PointAtSolver"/> 用 <c>targetSolver</c> 引用
     /// <br/>骨骼：每条腿一根髋骨（多为该腿的第一节）；髋 = 该骨静息近端，静息方向（法线）= 该骨静息轴向，
     /// 体前向 = 该骨父骨骼轴向
-    /// <br/>地面探测、落步回调、犁沙出口全部是委托，框架只拥有换步状态机（探测缺省走物块射线）
-    /// <br/>体载步面（<c>stance: "body"</c>）：没有真实地面可踩的躯体（蛇形 / 腾空 / 攀附）给每条腿一条随身体走的虚拟地面——
-    /// 过「站心（髋骨父骨骼近端）+ 朝下法线 × <c>stanceDepth</c>」、沿体轴倾斜的一条直线；休息位正好落在线上，
-    /// 身体沿自身轴前进就让足端落后并换步，爬行与腾空是同一套迈步。体轴与地面向夹角超过 <c>stanceSlopeMax</c>（近垂直爬升 / 俯冲）
-    /// 视为无地，腿退回腾空划桨。此模式完全不读 <see cref="Probe"/>；真实物块只该在消费方的表现层（沙尘、瘫软贴地）露面
+    /// 地面探测、落步回调、滑行拖拽回调均通过委托提供，框架仅维护换步状态机（默认使用物块射线探测）
+    /// <br/>体载步面（<c>stance: "body"</c>）：适用于无真实地面支撑的躯体（如蛇形、腾空或攀附），为每条腿构造一条随身体移动的虚拟地面
+    /// （过站心加朝下法线乘 <c>stanceDepth</c>、沿体轴倾斜的直线）；休息位落在线上，
+    /// 身体沿自身轴前进时足端随之滞后并触发换步。体轴与地面向夹角超过 <c>stanceSlopeMax</c>（近垂直爬升或俯冲）时
+    /// 视为无地面，腿部切换为腾空划桨。此模式不调用 <see cref="Probe"/>，真实物块接触可由调用方在表现层自行处理
     /// <br/>参数（JSON 键 → 默认值）：
     /// <list type="bullet">
     /// <item><c>stance</c> "probe"：<c>probe</c> 走 <see cref="Probe"/>（缺省物块射线）/ <c>body</c> 体载步面；<c>stanceDepth</c> 0（像素，0 = 自动：|髋−站心 沿朝下法线| + <c>reach·restReach</c>）；
     /// <c>stanceSlopeMax</c> / <c>stanceSlopeMaxDeg</c> 60°；运行时 <see cref="Stance"/> 可逐帧切换</item>
     /// <item><c>teleportPx</c> 0：髋单帧位移超此值（乘 Scale）视为传送，足端 / 落点锚 / 摆越两端整体平移同一位移，不走应急摆越；0 关闭</item>
     /// <item><c>reach</c> 100：全肢触及（像素，乘 Scale）；<c>restReach</c> 0.56：休息半径占触及比例；<c>strideAccent</c> [1]：逐腿步幅性格差</item>
-    /// <item><c>stride</c> 96：步幅（像素）；<c>strideLead</c> 0：休息位沿行进向的前探；<c>stepThreshold</c> 0：足-休息位偏离超此值即想换步（0 关闭，Shrimp 式）</item>
+    /// <item><c>stride</c> 96：步幅（像素）；<c>strideLead</c> 0：休息位沿行进向的前探；<c>stepThreshold</c> 0：足端偏离休息位超此值即触发换步（0 关闭）</item>
     /// <item><c>rhythm</c> "window"：<c>window</c> 节律窗（<c>stepWindow</c> 0.5、<c>stationLag</c> 1.382、<c>phaseOffsets</c>[]、同站对腿不同时抬）/ <c>group</c> 分组交替（<c>groups</c>[]，对侧组全落地才抬）</item>
     /// <item><c>stations</c> []：逐腿站号（缺省 i / 2）；<c>emergencyStretch</c> 0.9：伸展超此比例无视节律强制换步；<c>stepDown</c> 18：落差超此值触发换步</item>
     /// <item><c>envelopeMin</c> 0.25、<c>envelopeMax</c> 0.84、<c>envelopeSwing</c> 1.0：落足目标可达包络（半径窗 + 相对法线摆角窗）</item>
@@ -50,7 +50,7 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             Air,
             /// <summary>
-            /// 收拢贴体（钻沙 / 掠冲）
+            /// 收拢贴体（例如潜行或高速掠冲）
             /// </summary>
             Tuck,
             /// <summary>
@@ -58,7 +58,7 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             Collapse,
             /// <summary>
-            /// 跟随外部目标（立起、抓柱等消费方自算的姿态）
+            /// 跟随外部目标（例如站立或攀附等由调用方自行计算的姿态）
             /// </summary>
             Hold,
         }
@@ -103,7 +103,7 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             public Vector2 Foot;
             /// <summary>
-            /// 落点锚（落地时足端钉在这里）
+            /// 落点锚（落地时足端固定于此）
             /// </summary>
             public Vector2 PlantPos;
             /// <summary>
@@ -135,7 +135,7 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             public bool Inited;
             /// <summary>
-            /// 是否参与（站宿主缺失时消费方关掉）
+            /// 是否参与求解（宿主部位缺失时可由调用方关闭）
             /// </summary>
             public bool Visible;
             /// <summary>
@@ -147,7 +147,7 @@ namespace InnoVault.Rigs2D.Solvers
             /// </summary>
             public float Limp;
             /// <summary>
-            /// 犁沙热度 0..1
+            /// 滑刹拖行强度 0..1
             /// </summary>
             public float DragHeat;
             /// <summary>
@@ -182,7 +182,7 @@ namespace InnoVault.Rigs2D.Solvers
             internal bool HasPrevHip;
         }
 
-        /// <summary>摆越时长下限（帧）：更短的摆越读不出抬落，<see cref="RequestStep"/> 与常规换步都按它钳</summary>
+        /// <summary>摆越时长下限（帧）：过短的摆越难以体现抬落动作，<see cref="RequestStep"/> 与常规换步均按此下限钳制</summary>
         public const float MinSwingFrames = 4f;
 
         private LegState[] legs = [];
@@ -261,7 +261,7 @@ namespace InnoVault.Rigs2D.Solvers
         /// </summary>
         public Rig2DGroundProbe Probe { get; set; }
         /// <summary>
-        /// 步面来源（逐帧可改；Configure 时重置为参数 <c>stance</c>）：战斗端体载步面、图鉴平沙线 / 瘫软贴真实沙面时切回探测器
+        /// 步面来源（逐帧可改；Configure 时重置为参数 <c>stance</c>）：需要贴合真实地面或舞台平面时可切回探测器
         /// </summary>
         public StanceMode Stance { get; set; }
         /// <summary>
@@ -333,7 +333,7 @@ namespace InnoVault.Rigs2D.Solvers
         public LegState Leg(int index) => index >= 0 && index < legs.Length ? legs[index] : default;
 
         /// <summary>
-        /// 取某腿状态引用（消费方读绘制缓存用；写入请走 Set 系列）
+        /// 取某腿状态引用（供调用方读取绘制缓存；写入请走 Set 系列）
         /// </summary>
         public ref readonly LegState LegRef(int index) => ref legs[index];
 
@@ -512,7 +512,7 @@ namespace InnoVault.Rigs2D.Solvers
         }
 
         /// <summary>
-        /// 某腿的体载步面：过「站心 + 朝下法线 × 深度」、沿体轴倾斜的直线。体轴过陡返回假（无地）
+        /// 某腿的体载步面：过 站心 + 朝下法线 × 深度、沿体轴倾斜的直线。体轴过陡返回 false（无地）
         /// </summary>
         /// <param name="i">腿号</param>
         /// <param name="anchor">直线上的锚点</param>
@@ -541,7 +541,7 @@ namespace InnoVault.Rigs2D.Solvers
 
         /// <summary>
         /// 体载步面探测：从 <paramref name="from"/> 沿 <paramref name="dir"/> 与步面直线求交；返回约定镜像
-        /// <see cref="Rig2DGround.FromHeight"/>（交点在 <paramref name="maxDistance"/> 内即命中，负距离——步面在起点之上——也算命中）
+        /// <see cref="Rig2DGround.FromHeight"/>（交点在 <paramref name="maxDistance"/> 内即命中，负距离即步面在起点之上也算命中）
         /// </summary>
         private bool BodyPlaneProbe(int i, Vector2 from, Vector2 dir, float maxDistance, out Vector2 hit) {
             if (!BodyPlane(i, out Vector2 anchor, out _, out Vector2 down)) {
@@ -639,7 +639,7 @@ namespace InnoVault.Rigs2D.Solvers
                     InitLeg(ref leg, i);
                 }
                 else if (teleportPx > 0f && leg.HasPrevHip) {
-                    //传送：髋单帧跳过阈值，足端 / 落点锚 / 摆越两端整体搬走，不让钉在旧世界点的脚走应急摆越拉丝
+                    //传送：髋单帧位移超过阈值时，整体平移足端、落点锚与摆越起止点，避免停留在旧位置的足端触发应急摆越造成拉伸
                     Vector2 delta = leg.Hip - leg.PrevHip;
                     float tp = teleportPx * Scale;
                     if (delta.LengthSquared() > tp * tp) {
@@ -723,7 +723,7 @@ namespace InnoVault.Rigs2D.Solvers
                 return LegMode.Air;
             }
 
-            //髋没入地下：自动收拢（钻沙途中残留步行指令的兜底）
+            //髋部没入地下时自动收拢，避免地下移动时残留步行状态导致腿部穿模
             float groundDist = Vector2.Dot(ground - leg.Hip, GroundDir);
             if (groundDist < -buriedDepth * s) {
                 UpdateTuck(ref leg, i, dt);
@@ -894,7 +894,7 @@ namespace InnoVault.Rigs2D.Solvers
 
         /// <summary>
         /// 让某腿立刻起一步摆越到 <paramref name="target"/>（会投到地面），无视节律窗；
-        /// 典型用法是在 <see cref="OnPlant"/> 里给落短的脚接一记快速补步。腿不可见或不在步行 / 外部目标模式时忽略
+        /// 典型用法是在 <see cref="OnPlant"/> 中给落短的脚接一次快速补步。腿不可见或不在步行 / 外部目标模式时忽略
         /// </summary>
         /// <param name="index">腿号</param>
         /// <param name="target">落点（世界）</param>
@@ -913,7 +913,7 @@ namespace InnoVault.Rigs2D.Solvers
 
         /// <summary>
         /// 腾空划桨 / 抓挠：法线向体后倾一个常偏再正弦摆动，半径双频异速调制，幅度压在包络摆角窗内；
-        /// 倾角符号按"法线顺转 90° 是否指向体后"自动取，两侧腿解剖对称
+        /// 倾角符号按法线顺时针旋转 90° 是否指向体后自动决定，两侧腿保持对称
         /// </summary>
         private void UpdateAir(ref LegState leg, int i, float dt) {
             anyAir = true;
@@ -950,7 +950,7 @@ namespace InnoVault.Rigs2D.Solvers
         }
 
         /// <summary>
-        /// 失力垂软：向地面方向瘫散、拖在行进方向之后（死腿跟不上身体），轻微摇晃
+        /// 失力垂软：向地面方向垂落并滞后于行进方向，伴随轻微摇晃
         /// </summary>
         private void UpdateCollapse(ref LegState leg, int i, float dt) {
             leg.Limp = MathHelper.Clamp(leg.Limp + limpRise * ((i & 1) == 1 ? 0.9f : 1f) * dt, 0f, 1f);
