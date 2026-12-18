@@ -14,19 +14,20 @@ namespace InnoVault.RenderHandles
     /// <para>
     /// 世界内各阶段的真实触发顺序（对照 tML 1.4.4 的 <c>Main.DoDraw</c>）：<br/>
     /// 0. <see cref="DrawSky"/>：背景阶段，每一片深度切片在所有活动的 <c>CustomSky</c> 之后各触发一次，SpriteBatch 活跃<br/>
-    /// 1. <see cref="DrawBeforeTiles"/>：墙壁与黑底之后，SpriteBatch 活跃<br/>
-    /// 2. <see cref="DrawBeforePlayers"/> / <see cref="DrawAfterPlayers"/> 第一轮：<see cref="PlayerDrawPass.BehindNPCs"/>，
+    /// 1. <see cref="DrawBeforeWalls"/>：背景与 <c>DrawCacheNPCsMoonMoon</c> 之后、墙壁与黑底之前，SpriteBatch 活跃<br/>
+    /// 2. <see cref="DrawBeforeTiles"/>：墙壁与黑底之后，SpriteBatch 活跃<br/>
+    /// 3. <see cref="DrawBeforePlayers"/> / <see cref="DrawAfterPlayers"/> 第一轮：<see cref="PlayerDrawPass.BehindNPCs"/>，
     /// 只包含 <c>isLockedToATile</c> 的玩家<br/>
-    /// 3. <see cref="DrawNPCsOverTiles"/>：实心物块之后、NPC 之前<br/>
-    /// 4. <see cref="DrawAfterTiles"/>：<c>ModSystem.PostDrawTiles</c> 时机，晚于第 3 步<br/>
-    /// 5. 原版弹幕<br/>
-    /// 6. <see cref="DrawBeforePlayers"/> / <see cref="DrawAfterPlayers"/> 第二轮：<see cref="PlayerDrawPass.AfterProjectiles"/>，主玩家层<br/>
-    /// 7. 原版 NPC 覆盖层、物品、雨、残骸<br/>
-    /// 8. <see cref="EndEntityDraw(SpriteBatch, Main)"/> → <see cref="EndEntityDraw(SpriteBatch, Main, GraphicsDevice, RenderTarget2D)"/>
+    /// 4. <see cref="DrawNPCsOverTiles"/>：实心物块之后、NPC 之前<br/>
+    /// 5. <see cref="DrawAfterTiles"/>：<c>ModSystem.PostDrawTiles</c> 时机，晚于第 4 步<br/>
+    /// 6. 原版弹幕<br/>
+    /// 7. <see cref="DrawBeforePlayers"/> / <see cref="DrawAfterPlayers"/> 第二轮：<see cref="PlayerDrawPass.AfterProjectiles"/>，主玩家层<br/>
+    /// 8. 原版 NPC 覆盖层、物品、雨、残骸<br/>
+    /// 9. <see cref="EndEntityDraw(SpriteBatch, Main)"/> → <see cref="EndEntityDraw(SpriteBatch, Main, GraphicsDevice, RenderTarget2D)"/>
     /// → <see cref="DrawAfterEntities"/>：<c>DrawDust</c> 之后<br/>
-    /// 9. 原版水体与电线<br/>
-    /// 10. <see cref="DrawBeforeInfernoRings"/>：SpriteBatch 活跃<br/>
-    /// 11. <see cref="EndCaptureDraw"/> → <see cref="PostEndCaptureDraw"/>：<c>FilterManager.EndCapture</c> 之前，仅主帧捕获时
+    /// 10. 原版水体与电线<br/>
+    /// 11. <see cref="DrawBeforeInfernoRings"/>：SpriteBatch 活跃<br/>
+    /// 12. <see cref="EndCaptureDraw"/> → <see cref="PostEndCaptureDraw"/>：<c>FilterManager.EndCapture</c> 之前，仅主帧捕获时
     /// </para>
     /// </summary>
     public abstract class RenderHandle : VaultType<RenderHandle>
@@ -105,6 +106,8 @@ namespace InnoVault.RenderHandles
         private byte captureStageOverrideState;
         //是否重写了 DrawSky 的缓存，取值同上
         private byte skyStageOverrideState;
+        //是否重写了 DrawBeforeWalls 的缓存，取值同上
+        private byte beforeWallsStageOverrideState;
         #endregion
 
         /// <summary>
@@ -152,6 +155,15 @@ namespace InnoVault.RenderHandles
                 skyStageOverrideState = overridden ? (byte)2 : (byte)1;
             }
             return skyStageOverrideState == 2;
+        }
+
+        //本类型是否重写了墙前阶段，结果按实例缓存；无实例重写时跳过 EnsureScreenSwap 与整表遍历，对存量模组零开销
+        internal bool OverridesBeforeWallsStage() {
+            if (beforeWallsStageOverrideState == 0) {
+                bool overridden = IsStageOverridden(nameof(DrawBeforeWalls));
+                beforeWallsStageOverrideState = overridden ? (byte)2 : (byte)1;
+            }
+            return beforeWallsStageOverrideState == 2;
         }
 
         /// <summary>
@@ -242,6 +254,18 @@ namespace InnoVault.RenderHandles
         #endregion
 
         #region 分层绘制阶段
+        /// <summary>
+        /// 在墙壁与黑色背景绘制之前（背景与 <c>DrawCacheNPCsMoonMoon</c> 之后）绘制<br/>
+        /// 与原版月总背景层同一绘制深度，适合远景纵深实体；若需画在背景墙之上、实心物块之下请改用 <see cref="DrawBeforeTiles"/><br/>
+        /// 调用时 SpriteBatch 处于活跃状态，函数内部如需切换渲染状态应先 End 再 Begin，返回时必须保持 Active
+        /// </summary>
+        /// <param name="spriteBatch">绘制画布，等价于 <see cref="Main.spriteBatch"/></param>
+        /// <param name="graphicsDevice">渲染对象，等价于 Main.instance.GraphicsDevice</param>
+        /// <param name="screenSwap">自动维护的中间屏幕对象，可用于 RT 管线级操作</param>
+        public virtual void DrawBeforeWalls(SpriteBatch spriteBatch, GraphicsDevice graphicsDevice, RenderTarget2D screenSwap) {
+
+        }
+
         /// <summary>
         /// 在物块绘制之前（墙壁和黑色背景之后）绘制<br/>
         /// 调用时 SpriteBatch 处于活跃状态，函数内部如需切换渲染状态应先 End 再 Begin，返回时必须保持 Active

@@ -79,6 +79,7 @@ namespace InnoVault.RenderHandles
         //阶段名常量，日志用，避免每帧拼字符串
         private const string StageEndCaptureDraw = "EndCaptureDraw";
         private const string StagePostEndCaptureDraw = "PostEndCaptureDraw";
+        private const string StageDrawBeforeWalls = "DrawBeforeWalls";
         private const string StageDrawBeforeTiles = "DrawBeforeTiles";
         private const string StageDrawNPCsOverTiles = "DrawNPCsOverTiles";
         private const string StageDrawAfterTiles = "DrawAfterTiles";
@@ -114,6 +115,9 @@ namespace InnoVault.RenderHandles
         //重写了 DrawSky 的实例，次序与 Instances 一致；Instances 的数量变化时重建
         private static readonly List<RenderHandle> skyStageInstances = [];
         private static int skyStageSourceCount = -1;
+        //重写了 DrawBeforeWalls 的实例，次序与 Instances 一致；Instances 的数量变化时重建
+        private static readonly List<RenderHandle> beforeWallsInstances = [];
+        private static int beforeWallsSourceCount = -1;
         #endregion
 
         #region 加载与卸载
@@ -165,6 +169,8 @@ namespace InnoVault.RenderHandles
             On_LegacyPlayerRenderer.DrawPlayers -= DrawPlayersHook;
             On_Main.DrawInfernoRings -= DrawInfernoRingsHook;
             UninstallSkyStage();
+            beforeWallsInstances.Clear();
+            beforeWallsSourceCount = -1;
 
             //Filters.Scene 跨模组重载存活，订阅必须成对撤销，否则会留下指向已卸载程序集的委托
             anyInstanceRequiresCapture = false;
@@ -188,6 +194,8 @@ namespace InnoVault.RenderHandles
                 }
 
                 RenderHandle.Instances?.Clear();
+                beforeWallsInstances.Clear();
+                beforeWallsSourceCount = -1;
             });
         }
 
@@ -299,12 +307,40 @@ namespace InnoVault.RenderHandles
         #endregion
 
         #region 分层绘制阶段
-        private static void DrawBeforeTilesHook(On_Main.orig_DoDraw_WallsAndBlacks orig, Main self) {
-            orig(self);
+        private static List<RenderHandle> GetBeforeWallsInstances() {
+            List<RenderHandle> all = RenderHandle.Instances;
+            if (beforeWallsSourceCount == all.Count) {
+                return beforeWallsInstances;
+            }
 
+            beforeWallsSourceCount = all.Count;
+            beforeWallsInstances.Clear();
+            foreach (RenderHandle render in all) {
+                try {
+                    if (render.OverridesBeforeWallsStage()) {
+                        beforeWallsInstances.Add(render);
+                    }
+                } catch (Exception ex) {
+                    VaultMod.LoggerError($"[RenderHandleLoader:{render}BeforeWallsProbe]", $"BeforeWalls stage override check threw: {ex.Message}");
+                }
+            }
+            return beforeWallsInstances;
+        }
+
+        private static void DrawBeforeTilesHook(On_Main.orig_DoDraw_WallsAndBlacks orig, Main self) {
             if (Main.gameMenu) {
+                orig(self);
                 return;
             }
+
+            List<RenderHandle> beforeWalls = GetBeforeWallsInstances();
+            if (beforeWalls.Count > 0) {
+                EnsureScreenSwap();
+                DrawBatch(StageDrawBeforeWalls, true, PlayerDrawPass.None, beforeWalls, verifySpriteBatch: true
+                    , static render => render.DrawBeforeWalls(Main.spriteBatch, Main.instance.GraphicsDevice, ScreenSwap));
+            }
+
+            orig(self);
 
             EnsureScreenSwap();
             DrawBatch(StageDrawBeforeTiles, true
@@ -568,8 +604,10 @@ namespace InnoVault.RenderHandles
         /// <summary>
         /// 带玩家轮次过滤的分发，<paramref name="pass"/> 为 <see cref="PlayerDrawPass.None"/> 时不过滤
         /// </summary>
-        internal static void DrawBatch(string stage, bool activeOnExit, PlayerDrawPass pass, Action<RenderHandle> drawAction) {
-            List<RenderHandle> instances = RenderHandle.Instances;
+        internal static void DrawBatch(string stage, bool activeOnExit, PlayerDrawPass pass, Action<RenderHandle> drawAction)
+            => DrawBatch(stage, activeOnExit, pass, RenderHandle.Instances, verifySpriteBatch: false, drawAction);
+
+        private static void DrawBatch(string stage, bool activeOnExit, PlayerDrawPass pass, List<RenderHandle> instances, bool verifySpriteBatch, Action<RenderHandle> drawAction) {
             if (instances.Count == 0) {
                 return;
             }
@@ -595,6 +633,11 @@ namespace InnoVault.RenderHandles
 
                     bindings ??= graphicsDevice.GetRenderTargets();
                     drawAction(render);
+                    if (verifySpriteBatch && SpriteBatchState.Available && Main.spriteBatch.IsBegun() != activeOnExit) {
+                        throw new InvalidOperationException(activeOnExit
+                            ? $"{stage} returned with the SpriteBatch ended, restore SpriteBatch before returning"
+                            : $"{stage} returned with the SpriteBatch still active, call SpriteBatch.End before returning");
+                    }
                 } catch (Exception ex) {
                     ReportStageFailure(render, stage, ex);
                     RecoverDeviceState(graphicsDevice, bindings, activeOnExit);
